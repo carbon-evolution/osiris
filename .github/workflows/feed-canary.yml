@@ -1,0 +1,56 @@
+name: feed-canary
+
+# Daily check that every upstream of the malware layer (/api/malware) still
+# answers. The route hides a dead source (it just contributes nothing), so this
+# opens a `feed-down` issue, or comments on the open one, when a source fails.
+on:
+  schedule:
+    - cron: '17 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  canary:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Probe upstream feeds
+        id: probe
+        env:
+          # Optional repo secret; the abuse.ch checks are skipped without it.
+          URLHAUS_KEY: ${{ secrets.URLHAUS_KEY }}
+        run: |
+          set +e
+          node .github/scripts/feed-canary.mjs summary.md
+          echo "exit=$?" >> "$GITHUB_OUTPUT"
+          cat summary.md >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Open or update the feed-down issue
+        if: steps.probe.outputs.exit != '0'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+        run: |
+          {
+            echo "The daily feed canary found a dead upstream for the malware layer ($RUN_URL)."
+            echo
+            cat summary.md
+          } > body.md
+          gh label create feed-down --color B60205 --description "An upstream data feed is failing" 2>/dev/null || true
+          open=$(gh issue list --label feed-down --state open --json number --jq '.[0].number')
+          if [ -n "$open" ]; then
+            gh issue comment "$open" --body-file body.md
+          else
+            gh issue create --title "Feed canary: a malware-layer upstream is down" --label feed-down --body-file body.md
+          fi
+          exit 1

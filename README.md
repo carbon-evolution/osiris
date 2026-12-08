@@ -552,7 +552,7 @@ Every data domain gets its own isolated route under `src/app/api/`:
 | `/api/ransomware` | ransomware.live feed | Keyless |
 | `/api/cyber-intel` | NVD CVEs + Spamhaus DROP + Tor + MITRE | Keyless |
 | `/api/cyber-threats` | CISA KEV + threat stats | Keyless |
-| `/api/malware` | abuse.ch Feodo Tracker + ThreatFox + MalwareBazaar + NetAPI Nightwatch | Keyless |
+| `/api/malware` | abuse.ch Feodo Tracker + ThreatFox + MalwareBazaar + NetAPI Nightwatch | Keyless (ThreatFox / MalwareBazaar need the free abuse.ch key, `URLHAUS_KEY`) |
 | `/api/country-risk` | Country risk assessment | Multiple sources |
 | `/api/geo` | Server-side IP geolocation | ipapi.co + ip-api.com |
 | `/api/markets` | Yahoo Finance → Google Finance → static | Keyless |
