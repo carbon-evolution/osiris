@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { limit } from './rateLimit';
 import { getRedis } from './db/redis';
+import { skipRedis } from '../test/services';
 
-describe('rateLimit', () => {
+describe.skipIf(skipRedis)('rateLimit', () => {
   const key = 'test:rl:anon';
   beforeAll(async () => { await getRedis().del(`rl:${key}`); });
   afterAll(async () => { await getRedis().del(`rl:${key}`); getRedis().disconnect(); });

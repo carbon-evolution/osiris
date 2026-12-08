@@ -463,7 +463,7 @@ Surfaces local OSINT/CTI datasets (configurable via `OPENCODE_ROOT`) directly in
 | `THREATFOX_AUTH_KEY`, `URLHAUS_AUTH_KEY`, `MALWAREBAZAAR_AUTH_KEY` | enable abuse.ch collectors |
 | `DEFECTDOJO_TOKEN` | enable DefectDojo findings |
 
-Run `npm test` for the backend's Vitest suite, and `GET /api/health/local` to check datastore connectivity.
+Run `npm test` for the backend's Vitest suite, and `GET /api/health/local` to check datastore connectivity. The Redis- and Postgres-backed suites skip locally when those services aren't running; start them with `npm run services:up` (and stop with `npm run services:down`). In CI they always run.
 
 ---
 

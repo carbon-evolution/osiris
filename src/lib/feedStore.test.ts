@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { ensureSchema, getPool, closePool } from './db/postgres';
 import { upsertRecords, readFresh } from './feedStore';
+import { skipPostgres } from '../test/services';
 
-describe('feedStore', () => {
+describe.skipIf(skipPostgres)('feedStore', () => {
   beforeAll(async () => {
     await ensureSchema();
     await getPool().query("DELETE FROM feed_items WHERE kind = 'test'");

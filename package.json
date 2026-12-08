@@ -11,6 +11,8 @@
     "lint": "eslint",
     "test": "vitest run",
     "test:watch": "vitest",
+    "services:up": "docker compose -f backend/docker-compose.data.yml --profile lean up -d --wait postgres redis",
+    "services:down": "docker compose -f backend/docker-compose.data.yml --profile lean down",
     "data:up": "docker compose -f backend/docker-compose.data.yml --profile standard up -d",
     "data:down": "docker compose -f backend/docker-compose.data.yml down",
     "workers": "tsx src/workers/scheduler.ts"

@@ -1,7 +1,8 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { getPool, ensureSchema, closePool } from './postgres';
+import { skipPostgres } from '../../test/services';
 
-describe('postgres client', () => {
+describe.skipIf(skipPostgres)('postgres client', () => {
   beforeAll(async () => { await ensureSchema(); });
   afterAll(async () => { await closePool(); });
 
