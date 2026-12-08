@@ -615,7 +615,11 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
         <div>
           <SectionHeader title="GITHUB RECON" icon={Terminal} color="#87CEEB" />
           <div className="flex items-center gap-3 mb-2">
-            {r.avatar_url && <img src={r.avatar_url} alt="avatar" className="w-10 h-10 rounded-full border border-[#87CEEB]/30" />}
+            {r.avatar_url && (
+              // eslint-disable-next-line @next/next/no-img-element -- GitHub avatar URL returned by the recon lookup; host not fixed
+              <img src={r.avatar_url} alt="avatar" className="w-10 h-10 rounded-full border border-[#87CEEB]/30" />
+            )}
+
             <div>
               <div className="text-[12px] font-mono font-bold text-[#87CEEB]">{r.name || r.username}</div>
               <div className="text-[9px] font-mono text-[var(--text-muted)]">@{r.username} • {r.followers} followers</div>

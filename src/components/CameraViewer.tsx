@@ -264,8 +264,10 @@ export default function CameraViewer({ camera, onClose, onLocate }: CameraViewer
                 allowFullScreen
               />
             ) : imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- live snapshot from thousands of camera hosts, re-fetched on a timer; next/image would proxy and cache it
               <img
                 key={refreshKey}
+
                 src={imageUrl}
                 alt={camera.name}
                 className={`w-full h-full ${fullscreen ? 'object-contain' : 'object-cover'}`}
