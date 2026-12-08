@@ -27,10 +27,43 @@ interface SatnogsTransmitter {
   service?: string;
 }
 
-interface SatEnrichResult {
+/** A transmitter as this route returns it (SatNOGS fields, null when absent). */
+export interface SatTransmitter {
+  uuid?: string;
+  description: string | null;
+  alive: boolean | null;
+  type: string | null;
+  mode: string | null;
+  uplink_low: number | null;
+  downlink_low: number | null;
+  baud: number | null;
+  status: string | null;
+  service: string | null;
+}
+
+/** SatNOGS DB metadata as this route returns it. */
+export interface SatMetadata {
+  sat_id?: string;
+  name?: string;
+
+  names: string | null;
+  status: string | null;
+  decayed: string | null;
+  countries: string | null;
+  operator: string | null;
+  website: string | null;
+  image: string | null;
+  launched: string | null;
+  citation: string | null;
+  telemetries: unknown[];
+}
+
+export interface SatEnrichResult {
   noradId: string;
-  satellite?: Record<string, unknown>;
-  transmitters?: Record<string, unknown>[];
+  satellite?: SatMetadata;
+
+  transmitters?: SatTransmitter[];
+
   orbital?: Record<string, unknown>;
 }
 

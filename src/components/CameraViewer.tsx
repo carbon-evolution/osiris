@@ -5,7 +5,8 @@ import { motion, AnimatePresence } from 'framer-motion';
 import { X, ExternalLink, RefreshCw, MapPin, Camera, Maximize2 } from 'lucide-react';
 import Hls from 'hls.js';
 import { needsHlsProxy, toHlsProxyUrl } from '@/app/api/cctv/hls-hosts';
-import type { CctvCamera } from '@/app/api/cctv/types';
+import type { CctvCamera, CctvStreamType } from '@/app/api/cctv/types';
+
 
 interface CameraViewerProps {
   camera: CctvCamera | null;
@@ -36,9 +37,7 @@ export default function CameraViewer({ camera, onClose, onLocate }: CameraViewer
   const hlsRef = useRef<Hls | null>(null);
   const refreshTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
 
-  // Widened to string: the player also handles an 'mp4' stream type that
-  // CctvStreamType does not enumerate.
-  const streamType: string = camera?.stream_type || 'jpg';
+  const streamType: CctvStreamType = camera?.stream_type || 'jpg';
   const externalFeedUrl = camera?.external_url || camera?.feed_url;
   const externalOnly = Boolean(camera?.external_url && !camera?.feed_url && !camera?.stream_url);
 
@@ -265,8 +264,10 @@ export default function CameraViewer({ camera, onClose, onLocate }: CameraViewer
                 allowFullScreen
               />
             ) : imageUrl ? (
+              // eslint-disable-next-line @next/next/no-img-element -- live snapshot from thousands of camera hosts, re-fetched on a timer; next/image would proxy and cache it
               <img
                 key={refreshKey}
+
                 src={imageUrl}
                 alt={camera.name}
                 className={`w-full h-full ${fullscreen ? 'object-contain' : 'object-cover'}`}

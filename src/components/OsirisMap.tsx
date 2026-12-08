@@ -10,33 +10,40 @@ import {
   markerImageId, markerImages, markerIconImage,
   renderMarkerIcon,
   VESSEL_TYPES, VESSEL_FALLBACK, vesselColor,
+  type ColorValue,
 } from './mapMarkers';
+import type { Layer } from '@deck.gl/core';
 import { flagFromMmsi, aisTypeLabel } from '@/lib/maritime/vesselMeta';
 import { escDeep, parseEsc, jsArg, safeUrl } from '@/lib/htmlSafety';
+import type { DashboardData, GeoRow, NewsItem, SatelliteRow, ScanTarget, SweepData, SweepDevice, OsirisIntelEntity } from '@/lib/dashboard/types';
+import type { EnrichResult as FlightEnrichResult } from '@/app/api/flight/enrich/route';
+import type { SatEnrichResult } from '@/app/api/satellites/enrich/route';
+
 
 // maplibre 6 is ESM-only and needs its worker URL set once per bundle; Next emits
 // the worker as a hashed asset (see maplibre docs, Installation > Turbopack).
 maplibregl.setWorkerUrl(new URL('maplibre-gl/dist/maplibre-gl-worker.mjs', import.meta.url).toString());
 
 // MapLibre `match` expression: vessel type → colour (shared with legend/popup).
+// Built with a spread, so TypeScript can't check the match tuple's arity itself.
 const SHIP_COLOR_MATCH = [
   'match', ['get', 'type'],
   ...VESSEL_TYPES.flatMap((v) => [v.value, v.color]),
   VESSEL_FALLBACK.color,
-];
+] as unknown as ColorValue;
 
 interface OsirisMapProps {
-  data: any;
+  data: DashboardData;
   activeLayers: Record<string, boolean>;
-  onEntityClick?: (entity: any) => void;
+  onEntityClick?: (entity: OsirisIntelEntity) => void;
   onMouseCoords?: (coords: { lat: number; lng: number }) => void;
   onRightClick?: (coords: { lat: number; lng: number }) => void;
   onViewStateChange?: (vs: { zoom: number; latitude: number }) => void;
   flyToLocation?: { lat: number; lng: number; ts: number } | null;
   projection?: 'mercator' | 'globe';
   mapStyle?: string;
-  sweepData?: any;
-  scanTargets?: any[];
+  sweepData?: SweepData | null;
+  scanTargets?: ScanTarget[];
   demoMode?: boolean;
   theme?: 'core' | 'ghost';
 }
@@ -63,10 +70,13 @@ function computeSolarTerminator(): [number, number][] {
 
 const EMPTY_FC = { type: 'FeatureCollection' as const, features: [] };
 
+/** An origin→destination route drawn as an elevated deck.gl arc. */
+interface FlightArc { source: [number, number]; target: [number, number] }
+
 // Split a satellite ground track into segments that never jump across the
 // antimeridian (±180° longitude), so the orbit line hugs the globe instead of
 // drawing a straight streak across it. Returns GeoJSON LineString features.
-function splitTrackFeatures(track: [number, number][], color: string): any[] {
+function splitTrackFeatures(track: [number, number][], color: string): GeoJSON.Feature[] {
   if (!track || track.length < 2) return [];
   const segments: [number, number][][] = [];
   let cur: [number, number][] = [track[0]];
@@ -84,7 +94,7 @@ function splitTrackFeatures(track: [number, number][], color: string): any[] {
   if (cur.length > 1) segments.push(cur);
   return segments
     .filter(s => s.length > 1)
-    .map(s => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s }, properties: { color } }));
+    .map((s): GeoJSON.Feature => ({ type: 'Feature', geometry: { type: 'LineString', coordinates: s }, properties: { color } }));
 }
 
 // Icon sprites are rasterized at this device-pixel ratio and added with a
@@ -100,21 +110,21 @@ function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightCl
   const prevStyleRef = useRef(mapStyle);
 
   // ── deck.gl 3D overlay (elevated flight arcs) ──
-  const deckOverlayRef = useRef<any>(null);
-  const flightArcRef = useRef<any[]>([]);   // [{ source:[lng,lat], target:[lng,lat] }]
-  const satByIdRef = useRef<Map<string, any>>(new Map()); // noradId/name → sat (for on-click orbit)
+  const deckOverlayRef = useRef<MapboxOverlay | null>(null);
+  const flightArcRef = useRef<FlightArc[]>([]);
+  const satByIdRef = useRef<Map<string, SatelliteRow>>(new Map()); // noradId/name → sat (for on-click orbit)
 
   // Rebuild the deck.gl layers from the current refs and push to the overlay.
   const updateDeck = useCallback(() => {
     const overlay = deckOverlayRef.current;
     if (!overlay) return;
-    const layers: any[] = [];
+    const layers: Layer[] = [];
     if (flightArcRef.current.length) {
       layers.push(new ArcLayer({
         id: 'flight-arc-3d',
         data: flightArcRef.current,
-        getSourcePosition: (d: any) => d.source,
-        getTargetPosition: (d: any) => d.target,
+        getSourcePosition: (d: FlightArc) => d.source,
+        getTargetPosition: (d: FlightArc) => d.target,
         getSourceColor: [26, 115, 232],
         getTargetColor: [255, 82, 82],
         getHeight: 0.35,
@@ -236,8 +246,8 @@ function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightCl
   }, []);
 
   // Helper to set GeoJSON
-  const setGeo = useCallback((source: string, features: any[]) => {
-    const src = mapRef.current?.getSource(source) as any;
+  const setGeo = useCallback((source: string, features: GeoJSON.Feature[]) => {
+    const src = mapRef.current?.getSource(source) as maplibregl.GeoJSONSource | undefined;
     if (src) src.setData({ type: 'FeatureCollection', features });
   }, []);
 
@@ -283,8 +293,8 @@ function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightCl
     return () => {
       isSpinning = false;
       if (spinReq) cancelAnimationFrame(spinReq);
-      if (typeof window !== 'undefined' && (window as any)._globeSpinTimer) {
-        clearInterval((window as any)._globeSpinTimer);
+      if (typeof window !== 'undefined' && window._globeSpinTimer) {
+        clearInterval(window._globeSpinTimer);
       }
     };
   }, [mapReady, demoMode]);
@@ -317,7 +327,8 @@ function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightCl
       // deck.gl overlay for true-3D elevated arcs (flight routes + satellite orbits)
       try {
         const overlay = new MapboxOverlay({ interleaved: false, layers: [] });
-        map.addControl(overlay as any);
+        // deck.gl types its control against mapbox-gl; MapLibre's IControl is the same contract.
+        map.addControl(overlay as unknown as maplibregl.IControl);
         deckOverlayRef.current = overlay;
       } catch (e) { console.error('[OSIRIS] deck.gl overlay init failed:', e); }
 
@@ -642,7 +653,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
       // NDBC buoys — in-situ sea/air temp, NOAA/NASA diverging RdBu palette
       // (cold blue → ~15°C white → hot deep red), matching the temperature fields.
-      const tempColor: any = ['interpolate', ['linear'], ['get', 'temp'],
+      const tempColor: ColorValue = ['interpolate', ['linear'], ['get', 'temp'],
         -30, '#053061', -18, '#2166ac', -8, '#4393c3', 0, '#92c5de', 8, '#d1e5f0',
         15, '#f7f7f7', 21, '#fddbc7', 26, '#f4a582', 31, '#d6604d', 38, '#b2182b', 45, '#67001f'];
       map.addLayer({ id: 'buoy-glow', type: 'circle', source: 'ndbc-buoys', paint: {
@@ -944,13 +955,13 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       // the per-type marker icons and the VesselLegend.
       map.addLayer({ id: 'ship-dots', type: 'circle', source: 'maritime-ships', paint: {
         'circle-radius': ['interpolate',['linear'],['zoom'], 1,2, 5,4, 10,6],
-        'circle-color': SHIP_COLOR_MATCH as any,
+        'circle-color': SHIP_COLOR_MATCH,
         'circle-opacity': 0.75,
       }});
       map.addLayer({ id: 'ship-label', type: 'symbol', source: 'maritime-ships', minzoom: 5, layout: {
         'text-field': ['get','name'], 'text-size': 9, 'text-font': ['Open Sans Regular'],
         'text-offset': [0, 1.2], 'text-allow-overlap': false,
-      }, paint: { 'text-color': SHIP_COLOR_MATCH as any, 'text-halo-color': 'rgba(6,8,15,0.9)', 'text-halo-width': 1 }});
+      }, paint: { 'text-color': SHIP_COLOR_MATCH, 'text-halo-color': 'rgba(6,8,15,0.9)', 'text-halo-width': 1 }});
 
       // ── Per-layer marker icons (tinted lucide glyphs on top of glow halos) ──
       // Icons sit above the existing dots; layers toggle by emptying their
@@ -973,13 +984,13 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
             type: 'symbol',
             source: m.source,
             layout: {
-              'icon-image': markerIconImage(m) as any,
-              'icon-size': MARKER_ICON_SIZE as any,
+              'icon-image': markerIconImage(m),
+              'icon-size': MARKER_ICON_SIZE,
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
               ...(isShips ? {
-                'icon-rotate': ['get', 'heading'] as any,
-                'icon-rotation-alignment': 'map' as any,
+                'icon-rotate': ['get', 'heading'],
+                'icon-rotation-alignment': 'map',
               } : {}),
             },
           });
@@ -1005,20 +1016,20 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     });
 
     // ── POPUP HELPER ──
-    const popup = (coords: any, html: string) => {
+    const popup = (coords: maplibregl.LngLatLike, html: string) => {
       popupRef.current?.remove();
       popupRef.current = new maplibregl.Popup({ closeButton: true, maxWidth: '420px', offset: 14 }).setLngLat(coords).setHTML(html).addTo(map);
     };
     const pStyle = `background:#FFFFFF;color:#202124;backdrop-filter:blur(16px);border-radius:12px;padding:16px;font-family:'JetBrains Mono',monospace;box-shadow:0 1px 3px rgba(60,64,67,0.2),0 4px 16px rgba(60,64,67,0.15);`;
     const linkStyle = `display:inline-block;margin-top:8px;padding:5px 12px;font-size:10px;letter-spacing:0.12em;text-decoration:none;border-radius:5px;font-family:'JetBrains Mono',monospace;`;
     // ── Flights (with FlightAware + ADS-B Exchange links + enriched route) ──
-    const enrichmentCache = new Map<string, any>();
+    const enrichmentCache = new Map<string, FlightEnrichResult>();
     ['fl-commercial','fl-private','fl-jets','fl-military'].forEach(layer => {
       map.on('click', layer, e => {
         if (!e.features?.length) return;
-        const raw = e.features[0].properties as any;
+        const raw = e.features[0].properties ?? {};
         const p = escDeep(raw);
-        const coords = (e.features[0].geometry as any).coordinates;
+        const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
         const cs = (p.callsign||'').trim();
         const icao24 = (p.icao24||'').trim();
         const csRaw = (raw.callsign||'').trim();
@@ -1060,7 +1071,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         const enrichmentPromise = cached
           ? Promise.resolve(cached)
           : fetch(`/api/flight/enrich?callsign=${encodeURIComponent(csRaw)}&icao24=${encodeURIComponent(icaoRaw)}`, { cache: 'no-store' })
-              .then(r => r.ok ? r.json() : null)
+              .then((r): Promise<FlightEnrichResult> | null => r.ok ? r.json() : null)
               .catch(() => null);
 
         enrichmentPromise.then(rawData => {
@@ -1082,12 +1093,15 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
             const airline = r.airline;
 
             if (origin && dest) {
-              // Draw the origin→destination route as an elevated 3D arc (deck.gl).
-              flightArcRef.current = [{
-                source: [origin.lng, origin.lat],
-                target: [dest.lng, dest.lat],
-              }];
-              updateDeck();
+              // Draw the origin→destination route as an elevated 3D arc (deck.gl),
+              // when both airports have coordinates.
+              if (origin.lng != null && origin.lat != null && dest.lng != null && dest.lat != null) {
+                flightArcRef.current = [{
+                  source: [origin.lng, origin.lat],
+                  target: [dest.lng, dest.lat],
+                }];
+                updateDeck();
+              }
 
               routeHtml = `<div style="margin-bottom:8px;padding:6px 8px;background:rgba(26,115,232,0.08);border:1px solid rgba(26,115,232,0.2);border-radius:4px;">
                 <div style="font-size:9px;color:#6F8092;letter-spacing:0.1em;margin-bottom:4px;">═ FLIGHT ROUTE ═</div>
@@ -1126,9 +1140,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── CCTV (metadata popup + opens CameraViewer panel) ──
     map.on('click', 'cctv-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const dotColor = '#7E57C2';
       const streamType = p.stream_type || 'jpg';
       const camMeta = [
@@ -1153,9 +1167,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Earthquakes (with USGS link) ──
     map.on('click', 'eq-circles', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       popup(coords, `<div style="${pStyle}border:1px solid rgba(255,149,0,0.3);">
         <div style="color:#FF9500;font-size:14px;font-weight:700;margin-bottom:4px;">M${p.magnitude} EARTHQUAKE</div>
         <div style="font-size:9px;color:#1E293B;margin-bottom:8px;">${p.place||'Unknown location'}</div>
@@ -1169,12 +1183,13 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     });
 
     // ── Satellites (SatNOGS powered + SatNOGS DB enrichment) ──
-    const enrichCache = new Map<string, any>();
+    const enrichCache = new Map<string, SatEnrichResult>();
+
     map.on('click', 'sat-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const noradId = p.noradId || '';
       const satName = p.name || 'Unknown';
 
@@ -1210,7 +1225,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       const promise = cached
         ? Promise.resolve(cached)
         : fetch(`/api/satellites/enrich?noradId=${noradId}`, { cache: 'no-store' })
-            .then(r => r.ok ? r.json() : null)
+            .then((r): Promise<SatEnrichResult> | null => r.ok ? r.json() : null)
             .catch(() => null);
 
       promise.then(rawData => {
@@ -1223,7 +1238,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         const data = escDeep(rawData);
 
         const sat = data.satellite;
-        const txs: any[] = data.transmitters || [];
+        const txs = data.transmitters || [];
 
         // Build header
         const headerHtml = `<div style="display:flex;align-items:center;gap:8px;margin-bottom:8px;">
@@ -1250,7 +1265,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         let orbitalHtml = '';
         const orb = data.orbital;
         if (orb) {
-          const cell = (label: string, val: any, unit = '', color = '#1E293B') =>
+          const cell = (label: string, val: unknown, unit = '', color = '#1E293B') =>
             (val !== null && val !== undefined && val !== '')
               ? `<div><span style="color:#6F8092;">${label}</span><br/><span style="color:${color};">${val}${unit}</span></div>` : '';
           const cells = [
@@ -1276,7 +1291,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         // Transmitters section
         let txHtml = '';
         if (txs.length > 0) {
-          const lines = txs.map((tx: any, i: number) => {
+          const lines = txs.map((tx, i) => {
             const freq = (hz: number | null) => hz ? (hz >= 1e9 ? (hz/1e9).toFixed(3)+' GHz' : hz >= 1e6 ? (hz/1e6).toFixed(2)+' MHz' : (hz/1e3).toFixed(1)+' kHz') : '—';
             return `<div style="padding:4px 0;${i > 0 ? 'border-top:1px solid rgba(179,136,255,0.15);' : ''}">
               <div style="display:flex;justify-content:space-between;align-items:center;">
@@ -1310,9 +1325,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Fires (with NASA FIRMS link) ──
     map.on('click', 'fires-heat', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const isVolcano = p.type === 'volcano';
       popup(coords, `<div style="${pStyle}border:1px solid rgba(255,107,0,0.3);">
         <div style="color:#FF6B00;font-size:12px;font-weight:700;margin-bottom:6px;">${isVolcano ? '🌋 ' + (p.title || 'VOLCANO') : '🔥 ACTIVE FIRE DETECTED'}</div>
@@ -1330,9 +1345,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Malware C2 & Attackers (abuse.ch + NetAPI) ──
     map.on('click', 'malware-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const tType = String(p.threat_type || 'MALWARE').replace(/_/g, ' ').toUpperCase();
       const statusColor = p.status === 'online' ? '#39FF14' : '#FF1744';
       
@@ -1356,9 +1371,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Threat Intel (Blocklist.de, SSL Blacklist, PhishTank) ──
     map.on('click', 'threat-intel-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const tType = (p.threat_type || 'THREAT').toUpperCase();
       const dotColor = tType.includes('BLOCKLIST') ? '#FF6D00' : tType.includes('SSL') ? '#FF1744' : '#AA00FF';
       popup(coords, `<div style="${pStyle}border:1px solid ${dotColor}40;box-shadow:inset 0 0 12px ${dotColor}15;">
@@ -1379,9 +1394,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Cyber Intel — Spamhaus DROP (Routing Intelligence) ──
     map.on('click', 'drop-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       popup(coords, `<div style="${pStyle}border:1px solid #FF910040;box-shadow:inset 0 0 12px #FF910015;">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #FF910040;padding-bottom:6px;margin-bottom:8px;">
           <div style="color:#FF9100;font-size:12px;font-weight:700;letter-spacing:0.1em;text-shadow:0 0 4px #FF910050;">[ SPAMHAUS DROP ]</div>
@@ -1399,9 +1414,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Cyber Intel — Tor Exit Nodes ──
     map.on('click', 'tor-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       popup(coords, `<div style="${pStyle}border:1px solid #6D28D940;box-shadow:inset 0 0 12px #6D28D915;">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid #6D28D940;padding-bottom:6px;margin-bottom:8px;">
           <div style="color:#6D28D9;font-size:12px;font-weight:700;letter-spacing:0.1em;text-shadow:0 0 4px #6D28D950;">[ TOR EXIT NODE ]</div>
@@ -1419,9 +1434,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Cyber Intel — Active CVE Threats ──
     map.on('click', 'cve-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const cveColor = p.cvss >= 9 ? '#FF1744' : p.cvss >= 7 ? '#FF6D00' : p.cvss >= 4 ? '#FF9100' : '#1A73E8';
       popup(coords, `<div style="${pStyle}border:1px solid ${cveColor}40;box-shadow:inset 0 0 12px ${cveColor}15;">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid ${cveColor}40;padding-bottom:6px;margin-bottom:8px;">
@@ -1440,9 +1455,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Cyber Intel — MITRE ATT&CK (APT Groups) ──
     map.on('click', 'mitre-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const techIds = p.techniques?.length ? p.techniques.split(',') : [];
       const techNames = p.technique_names?.length ? p.technique_names.split('|') : [];
       const techDescs = p.technique_descriptions?.length ? p.technique_descriptions.split('|') : [];
@@ -1477,9 +1492,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── GDELT Conflicts (with source article) ──
     map.on('click', 'gdelt-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       
       // Map coordinates to Liveuamap regions
       let sourceUrl = raw.url || '';
@@ -1518,9 +1533,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Global Event / Conflict Markers ──
     map.on('click', 'conflict-icons', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const color = p.severity === 'war' ? '#FF1744' : p.severity === 'high' ? '#FF9500' : '#FFD500';
       popup(coords, `<div style="${pStyle}border:1px solid ${color}40;">
         <div style="color:${color};font-size:12px;font-weight:700;margin-bottom:6px;">⚠️ ${p.label || 'WARNING EVENT'}</div>
@@ -1541,11 +1556,12 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     });
 
     // ── Scan Targets click ──
-    map.on('click', 'scan-targets-dots', (e: any) => {
+    map.on('click', 'scan-targets-dots', (e) => {
       const raw = e.features?.[0]?.properties;
       const p = raw && escDeep(raw);
       if (!p) return;
-      const coords = e.features[0].geometry.coordinates.slice();
+      const coords = (e.features![0].geometry as GeoJSON.Point).coordinates.slice() as [number, number];
+
       popup(coords, `<div style="${pStyle}border:1px solid rgba(255,61,61,0.5);">
         <div style="color:#FF3D3D;font-size:12px;font-weight:700;margin-bottom:6px;">🎯 TARGET: ${p.id}</div>
         <div style="font-size:9px;color:#1E293B;margin-bottom:8px;">${p.city || 'Unknown'}, ${p.country || 'Unknown'} — ${p.isp || 'Unknown ISP'}</div>
@@ -1558,11 +1574,12 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     });
 
     // ── IP Sweep device click ──
-    map.on('click', 'sweep-device-dots', (e: any) => {
+    map.on('click', 'sweep-device-dots', (e) => {
       const raw = e.features?.[0]?.properties;
       const p = raw && escDeep(raw);
       if (!p) return;
-      const coords = e.features[0].geometry.coordinates.slice();
+      const coords = (e.features![0].geometry as GeoJSON.Point).coordinates.slice() as [number, number];
+
       const ports = parseEsc<number[]>(raw.ports || '[]');
       const vulns = parseEsc<string[]>(raw.vulns || '[]');
       const hostnames = parseEsc<string[]>(raw.hostnames || '[]');
@@ -1584,9 +1601,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Balloons / Sondes ──
     map.on('click', 'balloon-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       popup(coords, `<div style="${pStyle}border:1px solid ${p.color}40;">
         <div style="color:${p.color};font-size:12px;font-weight:700;letter-spacing:0.1em;margin-bottom:4px;">🎈 ${p.callsign}</div>
         <div style="font-size:9px;color:#5F6368;margin-bottom:8px;">${p.type.toUpperCase()} / STATUS: ${p.status.toUpperCase()}</div>
@@ -1602,9 +1619,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Radiation ──
     map.on('click', 'rad-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const color = p.status === 'DANGER' ? '#FF1744' : p.status === 'WARNING' ? '#FF9500' : '#AB47BC';
       popup(coords, `<div style="${pStyle}border:1px solid ${color}40;">
         <div style="color:${color};font-size:12px;font-weight:700;margin-bottom:4px;">☢️ ${p.name}</div>
@@ -1620,9 +1637,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Maritime Ships ──
     map.on('click', 'ship-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const color = vesselColor(p.type);
       const icon = p.type === 'military' ? '⚔️' : p.type === 'tanker' ? '🛢️' : p.type === 'container' ? '📦' : p.type === 'passenger' ? '🛳️' : '🚢';
 
@@ -1645,7 +1662,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         : agoMs < 3600000 ? `${Math.round(agoMs / 60000)} minute${Math.round(agoMs / 60000) === 1 ? '' : 's'} ago`
         : `${Math.round(agoMs / 3600000)} hour${Math.round(agoMs / 3600000) === 1 ? '' : 's'} ago`;
 
-      const num = (v: any) => (v != null && isFinite(Number(v)) ? Number(v) : null);
+      const num = (v: unknown) => (v != null && isFinite(Number(v)) ? Number(v) : null);
       const speed = num(p.speed), course = num(p.course), th = num(p.trueHeading), rot = num(p.rot), draught = num(p.draught);
       const speedCourse = `${speed != null ? speed.toFixed(1) + 'kn' : '—'} / ${course != null ? course.toFixed(0) + '°' : '—'}`;
       const cell = (label: string, val: string, c = '#1E293B') =>
@@ -1688,9 +1705,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Weather Events (NASA EONET) ──
     map.on('click', 'weather-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const iconEmoji = p.icon === 'cyclone' ? '🌀' : p.icon === 'volcano' ? '🌋' : p.icon === 'flood' ? '🌊' : p.icon === 'drought' ? '🏜️' : p.icon === 'tsunami' ? '🌊' : '⚡';
       const sevColor = p.severity === 'high' ? '#FF1744' : p.severity === 'medium' ? '#FF9500' : '#FFD700';
       popup(coords, `<div style="${pStyle}border:1px solid rgba(224,64,251,0.3);">
@@ -1710,9 +1727,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Nuclear Infrastructure ──
     map.on('click', 'infra-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const statusColor = p.status.includes('SEISMIC RISK') ? '#FF9500' : p.status === 'Active Conflict Zone' ? '#FF1744' : p.status === 'Operational' ? '#76FF03' : '#757575';
       popup(coords, `<div style="${pStyle}border:1px solid rgba(118,255,3,0.3);">
         <div style="color:#76FF03;font-size:14px;font-weight:700;margin-bottom:4px;">☢️ ${p.name || 'Nuclear Facility'}</div>
@@ -1733,7 +1750,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       const raw = e.features?.[0]?.properties;
       const p = raw && escDeep(raw);
       if (!p) return;
-      const coords = (e.features![0].geometry as any).coordinates;
+      const coords = (e.features![0].geometry as GeoJSON.Point).coordinates as [number, number];
       const typeColor = p.type === 'naval' ? '#FF3D3D' : p.type === 'energy' ? '#FF9500' : '#00BCD4';
       const typeLabel = p.type === 'naval' ? 'NAVAL BASE' : p.type === 'energy' ? 'ENERGY PORT' : 'CONTAINER PORT';
       
@@ -1760,7 +1777,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       const raw = e.features?.[0]?.properties;
       const p = raw && escDeep(raw);
       if (!p) return;
-      const coords = (e.features![0].geometry as any).coordinates;
+      const coords = (e.features![0].geometry as GeoJSON.Point).coordinates as [number, number];
       const riskCol = p.risk === 'CRITICAL' ? '#FF1744' : p.risk === 'HIGH' ? '#FF9500' : p.risk === 'ELEVATED' ? '#FFD700' : '#00E676';
       popup(coords, `<div style="${pStyle}border:1px solid ${riskCol}40;">
         <div style="color:#FF9500;font-weight:bold;font-size:11px;margin-bottom:4px;">${p.name}</div>
@@ -1787,9 +1804,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Ransomware Victims (Ransomware.live) ──
     map.on('click', 'ransomware-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       popup(coords, `<div style="${pStyle}border:1px solid rgba(255,23,68,0.4);box-shadow:inset 0 0 12px rgba(255,23,68,0.1);">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(255,23,68,0.3);padding-bottom:6px;margin-bottom:8px;">
           <div style="color:#FF1744;font-size:12px;font-weight:700;letter-spacing:0.1em;text-shadow:0 0 4px rgba(255,23,68,0.5);">[ RANSOMWARE ]</div>
@@ -1812,9 +1829,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── EuRepoC Cyber Incidents (local dataset) ──
     map.on('click', 'eurepoc-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       popup(coords, `<div style="${pStyle}border:1px solid rgba(194,24,91,0.4);box-shadow:inset 0 0 12px rgba(194,24,91,0.1);">
         <div style="display:flex;justify-content:space-between;align-items:center;border-bottom:1px solid rgba(194,24,91,0.3);padding-bottom:6px;margin-bottom:8px;">
           <div style="color:#C2185B;font-size:12px;font-weight:700;letter-spacing:0.1em;text-shadow:0 0 4px rgba(194,24,91,0.5);">[ CYBER INCIDENT ]</div>
@@ -1836,9 +1853,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     // ── Power Plants (WRI Global Database) ──
     map.on('click', 'power-plants-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const fuelColor = p.fuel_type === 'Solar' ? '#F9A825' : p.fuel_type === 'Wind' ? '#4FC3F7' : p.fuel_type === 'Hydro' ? '#1565C0' : p.fuel_type === 'Nuclear' ? '#D32F2F' : p.fuel_type === 'Coal' ? '#424242' : '#26A69A';
       popup(coords, `<div style="${pStyle}border:1px solid ${fuelColor}40;">
         <div style="color:${fuelColor};font-size:13px;font-weight:700;margin-bottom:4px;">⚡ ${p.name || 'Power Plant'}</div>
@@ -1863,7 +1880,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
     map.on('click', 'cables-line', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
       const coords = e.lngLat;
       const cableColor = p.color || '#FF6D00';
@@ -1896,9 +1913,9 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
     map.on('click', 'cable-landing-points-dots', e => {
       if (!e.features?.length) return;
-      const raw = e.features[0].properties as any;
+      const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
-      const coords = (e.features[0].geometry as any).coordinates;
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const lpUrl = p.id ? `https://www.submarinecablemap.com/landing-point/${p.id}` : 'https://www.submarinecablemap.com/';
       popup(coords, `<div style="${pStyle}border:1px solid rgba(255,109,0,0.4);">
         <div style="color:#FF6D00;font-size:12px;font-weight:700;margin-bottom:4px;">📍 ${p.name || 'Landing Point'}</div>
@@ -1906,12 +1923,12 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       </div>`);
     });
 
-    (window as any).showFlightTrack = async (icao24: string) => {
+    window.showFlightTrack = async (icao24: string) => {
       try {
         const res = await fetch(`/api/flights/tracks?icao24=${encodeURIComponent(icao24)}`, { cache: 'no-store' });
         const data = await res.json();
         if (data?.geojson) {
-          const trackSrc = mapRef.current?.getSource('flight-track') as any;
+          const trackSrc = mapRef.current?.getSource('flight-track') as maplibregl.GeoJSONSource | undefined;
           if (trackSrc) {
             trackSrc.setData(data.geojson);
             mapRef.current?.setLayoutProperty('flight-track-atmo', 'visibility', 'visible');
@@ -1922,7 +1939,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
           const coords = data.geojson?.geometry?.coordinates;
           if (coords?.length > 1) {
             const bounds = coords.reduce(
-              (b: any, c: number[]) => b.extend([c[0], c[1]]),
+              (b: maplibregl.LngLatBounds, c: number[]) => b.extend([c[0], c[1]]),
               new maplibregl.LngLatBounds(coords[0], coords[0])
             );
             mapRef.current?.fitBounds(bounds, { padding: 80, maxZoom: 10, duration: 2000 });
@@ -1932,20 +1949,24 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         console.warn('[TRACK] Failed to load flight track:', e);
       }
     };
-    (window as any).hideFlightTrack = () => {
+    window.hideFlightTrack = () => {
       mapRef.current?.setLayoutProperty('flight-track-atmo', 'visibility', 'none');
       mapRef.current?.setLayoutProperty('flight-track-glow', 'visibility', 'none');
       mapRef.current?.setLayoutProperty('flight-track-core', 'visibility', 'none');
       mapRef.current?.setLayoutProperty('flight-track-arrows', 'visibility', 'none');
-      const src = mapRef.current?.getSource('flight-track') as any;
+      const src = mapRef.current?.getSource('flight-track') as maplibregl.GeoJSONSource | undefined;
       if (src) src.setData(EMPTY_FC);
     };
 
     return () => {
       map.remove(); mapRef.current = null;
-      delete (window as any).showFlightTrack;
-      delete (window as any).hideFlightTrack;
+      delete window.showFlightTrack;
+      delete window.hideFlightTrack;
     };
+  // Creates the map once. The callbacks it captures are stable (page.tsx wraps them in
+  // useCallback with no deps, or passes a state setter), and a theme change remounts
+  // this component via key={osirisTheme}, so re-running it would only rebuild the map.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   // Day/Night
@@ -1953,7 +1974,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     if (!mapReady || !mapRef.current) return;
     const map = mapRef.current;
     const update = () => {
-      const src = map.getSource('day-night') as any;
+      const src = map.getSource('day-night') as maplibregl.GeoJSONSource | undefined;
       if (!src) return;
       if (!activeLayers.day_night) { src.setData(EMPTY_FC); return; }
       src.setData({ type: 'FeatureCollection', features: [{ type: 'Feature', geometry: { type: 'Polygon', coordinates: [computeSolarTerminator()] }, properties: {} }] });
@@ -2002,24 +2023,24 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
   useEffect(() => {
     if (!mapReady) return;
     const on = !!activeLayers.buoy_temps;
-    const buoys = on && (data as any).buoys ? (data as any).buoys : [];
-    setGeo('ndbc-buoys', buoys.map((b: any) => ({
+    const buoys = on && data.buoys ? data.buoys : [];
+    setGeo('ndbc-buoys', buoys.map((b) => ({
       type: 'Feature',
       geometry: { type: 'Point', coordinates: [b.lng, b.lat] },
       properties: { id: b.id, temp: b.temp, waterTemp: b.waterTemp, airTemp: b.airTemp, time: b.time },
     })));
     setVis(['buoy-glow', 'buoy-dots', 'buoy-label'], on);
-  }, [mapReady, (data as any).buoys, activeLayers.buoy_temps, setGeo, setVis]);
+  }, [mapReady, data.buoys, activeLayers.buoy_temps, setGeo, setVis]);
 
   // Flight data → GeoJSON (GPU rendered)
   useEffect(() => {
     if (!mapReady) return;
-    const toFeatures = (arr: any[], decimate: number = 1) => {
+    const toFeatures = (arr: GeoRow[] | undefined, decimate: number = 1) => {
       let filtered = arr || [];
       if (decimate > 1) {
         filtered = filtered.filter((_, i) => i % decimate === 0);
       }
-      return filtered.map((f: any) => ({
+      return filtered.map((f) => ({
         type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [f.lng, f.lat] },
         properties: { callsign: f.callsign, heading: f.heading || 0, alt: f.alt, model: f.model, speed_knots: f.speed_knots, registration: f.registration, icao24: f.icao24 },
       }));
@@ -2028,7 +2049,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     setGeo('private-fl', activeLayers.private ? toFeatures(data.private_flights, 2) : []);
     setGeo('jets', activeLayers.jets ? toFeatures(data.private_jets, 2) : []);
     setGeo('military', activeLayers.military ? toFeatures(data.military_flights) : []);
-  }, [mapReady, data.commercial_flights, data.private_flights, data.private_jets, data.military_flights, activeLayers.flights, activeLayers.private, activeLayers.jets, activeLayers.military]);
+  }, [mapReady, data.commercial_flights, data.private_flights, data.private_jets, data.military_flights, activeLayers.flights, activeLayers.private, activeLayers.jets, activeLayers.military, setGeo]);
 
     // Update aircraft icon colors dynamically on theme switch
     useEffect(() => {
@@ -2082,17 +2103,17 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('earthquakes', activeLayers.earthquakes && data.earthquakes ? data.earthquakes.map((eq: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [eq.lng, eq.lat] }, properties: { magnitude: eq.magnitude, place: eq.place, depth: eq.depth, source: eq.source || 'USGS', url: eq.url || '' } })) : []);
+    setGeo('earthquakes', activeLayers.earthquakes && data.earthquakes ? data.earthquakes.map((eq) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [eq.lng, eq.lat] }, properties: { magnitude: eq.magnitude, place: eq.place, depth: eq.depth, source: eq.source || 'USGS', url: eq.url || '' } })) : []);
   }, [mapReady, data.earthquakes, activeLayers.earthquakes, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
     const sats = activeLayers.satellites && data.satellites ? data.satellites : [];
-    setGeo('satellites', sats.length ? sats.map((s: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { name: s.name, color: s.color, mission: s.mission, alt: s.alt, noradId: s.noradId } })) : []);
+    setGeo('satellites', sats.length ? sats.map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { name: s.name, color: s.color, mission: s.mission, alt: s.alt, noradId: s.noradId } })) : []);
     // Index satellites by id/name so a single orbit can be drawn on click.
     // We do NOT render all orbits at once (that blankets the globe) — the
     // elevated 3D orbit path is shown only for the satellite the user clicks.
-    const byId = new Map<string, any>();
+    const byId = new Map<string, SatelliteRow>();
     if (sats.length) {
       for (const s of sats) {
         if (!s.groundTrack || !s.groundTrack.length) continue;
@@ -2107,50 +2128,50 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('gdelt', activeLayers.global_incidents && data.gdelt ? data.gdelt.map((e: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [e.lng, e.lat] }, properties: { name: e.name, category: e.category || '', type: e.type || '', source: e.source || '', url: e.url || '', count: e.count || 1, fatalities: e.fatalities ?? '', actors: e.actors || '', country: e.country || '', date: e.date || '' } })) : []);
+    setGeo('gdelt', activeLayers.global_incidents && data.gdelt ? data.gdelt.map((e) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [e.lng, e.lat] }, properties: { name: e.name, category: e.category || '', type: e.type || '', source: e.source || '', url: e.url || '', count: e.count || 1, fatalities: e.fatalities ?? '', actors: e.actors || '', country: e.country || '', date: e.date || '' } })) : []);
   }, [mapReady, data.gdelt, activeLayers.global_incidents, setGeo]);
 
   // Malware Threats
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('malware-nodes', activeLayers.malware && data.malware_threats ? data.malware_threats.map((t: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { ip: t.ip, malware: t.malware, status: t.status, threat_type: t.threat_type, country: t.country } })) : []);
+    setGeo('malware-nodes', activeLayers.malware && data.malware_threats ? data.malware_threats.map((t) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { ip: t.ip, malware: t.malware, status: t.status, threat_type: t.threat_type, country: t.country } })) : []);
   }, [mapReady, data.malware_threats, activeLayers.malware, setGeo]);
 
   // Threat Intel (Blocklist.de, SSL Blacklist, PhishTank)
   useEffect(() => {
     if (!mapReady) return;
     const anyActive = activeLayers.blocklist || activeLayers.phishing || activeLayers.ssl_blacklist;
-    setGeo('threat-intel-nodes', anyActive && data.threat_intel ? data.threat_intel.map((t: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { ip: t.ip, malware: t.malware, threat_type: t.threat_type, country: t.country, url: t.url || '' } })) : []);
+    setGeo('threat-intel-nodes', anyActive && data.threat_intel ? data.threat_intel.map((t) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { ip: t.ip, malware: t.malware, threat_type: t.threat_type, country: t.country, url: t.url || '' } })) : []);
   }, [mapReady, data.threat_intel, activeLayers.blocklist, activeLayers.phishing, activeLayers.ssl_blacklist, setGeo]);
 
   // Cyber Intel — Spamhaus DROP (BGP routing hostile CIDRs)
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('drop-nodes', activeLayers.bgp_routes && data.cyber_intel?.spamhaus_drop ? data.cyber_intel.spamhaus_drop.map((t: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { cidr: t.cidr, ip: t.sample_ip, country: t.country, source: t.source, threat_type: t.threat_type } })) : []);
+    setGeo('drop-nodes', activeLayers.bgp_routes && data.cyber_intel?.spamhaus_drop ? data.cyber_intel.spamhaus_drop.map((t) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { cidr: t.cidr, ip: t.sample_ip, country: t.country, source: t.source, threat_type: t.threat_type } })) : []);
   }, [mapReady, data.cyber_intel, activeLayers.bgp_routes, setGeo]);
 
   // Cyber Intel — Tor Exit Nodes
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('tor-nodes', activeLayers.tor_nodes && data.cyber_intel?.tor_exit_nodes ? data.cyber_intel.tor_exit_nodes.map((t: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { ip: t.ip, country: t.country, source: t.source, threat_type: t.threat_type } })) : []);
+    setGeo('tor-nodes', activeLayers.tor_nodes && data.cyber_intel?.tor_exit_nodes ? data.cyber_intel.tor_exit_nodes.map((t) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { ip: t.ip, country: t.country, source: t.source, threat_type: t.threat_type } })) : []);
   }, [mapReady, data.cyber_intel?.tor_exit_nodes, activeLayers.tor_nodes, setGeo]);
 
   // Cyber Intel — Active CVE Threats
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('cve-nodes', activeLayers.cve_feed && data.cyber_intel?.cve_nodes ? data.cyber_intel.cve_nodes.map((t: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { title: t.title, cvss: t.cvss, severity: t.severity, summary: t.summary?.slice(0, 120), vendors: t.vendors?.join(','), source: t.source, threat_type: t.threat_type } })) : []);
+    setGeo('cve-nodes', activeLayers.cve_feed && data.cyber_intel?.cve_nodes ? data.cyber_intel.cve_nodes.map((t) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { title: t.title, cvss: t.cvss, severity: t.severity, summary: t.summary?.slice(0, 120), vendors: t.vendors?.join(','), source: t.source, threat_type: t.threat_type } })) : []);
   }, [mapReady, data.cyber_intel?.cve_nodes, activeLayers.cve_feed, setGeo]);
 
   // Cyber Intel — MITRE ATT&CK (APT Groups)
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('mitre-nodes', activeLayers.mitre_attack && data.cyber_intel?.mitre_nodes ? data.cyber_intel.mitre_nodes.map((t: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { name: t.name, group_id: t.id, country: t.country, techniques: t.techniques?.join(','), technique_names: t.technique_names?.join('|'), technique_descriptions: t.technique_descriptions?.join('|'), source: t.source, threat_type: t.threat_type } })) : []);
+    setGeo('mitre-nodes', activeLayers.mitre_attack && data.cyber_intel?.mitre_nodes ? data.cyber_intel.mitre_nodes.map((t) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [t.lng, t.lat] }, properties: { name: t.name, group_id: t.id, country: t.country, techniques: t.techniques?.join(','), technique_names: t.technique_names?.join('|'), technique_descriptions: t.technique_descriptions?.join('|'), source: t.source, threat_type: t.threat_type } })) : []);
   }, [mapReady, data.cyber_intel?.mitre_nodes, activeLayers.mitre_attack, setGeo]);
 
   // Network Mesh Generation (Nearest Neighbor Lattice)
   useEffect(() => {
     if (!mapReady) return;
-    const meshLinks: any[] = [];
+    const meshLinks: GeoJSON.Feature[] = [];
     
     // Generate Malware Botnet Mesh
     if (activeLayers.malware && data.malware_threats && data.malware_threats.length > 1) {
@@ -2178,51 +2199,51 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('cctv', activeLayers.cctv && data.cameras ? data.cameras.map((c: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] }, properties: { id: c.id, name: c.name, city: c.city, country: c.country, source: c.source, feed_url: c.feed_url, stream_url: c.stream_url, stream_type: c.stream_type, external_url: c.external_url } })) : []);
+    setGeo('cctv', activeLayers.cctv && data.cameras ? data.cameras.map((c) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] }, properties: { id: c.id, name: c.name, city: c.city, country: c.country, source: c.source, feed_url: c.feed_url, stream_url: c.stream_url, stream_type: c.stream_type, external_url: c.external_url } })) : []);
   }, [mapReady, data.cameras, activeLayers.cctv, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('fires', activeLayers.fires && data.fires ? data.fires.map((f: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [f.lng, f.lat] }, properties: { brightness: f.brightness, satellite: f.satellite || '', confidence: f.confidence || '', frp: f.frp || 0, daynight: f.daynight || '', type: f.type || 'fire', title: f.title || '' } })) : []);
+    setGeo('fires', activeLayers.fires && data.fires ? data.fires.map((f) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [f.lng, f.lat] }, properties: { brightness: f.brightness, satellite: f.satellite || '', confidence: f.confidence || '', frp: f.frp || 0, daynight: f.daynight || '', type: f.type || 'fire', title: f.title || '' } })) : []);
   }, [mapReady, data.fires, activeLayers.fires, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('weather', activeLayers.weather && data.weather_events ? data.weather_events.map((w: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [w.lng, w.lat] }, properties: { title: w.title, type: w.type, icon: w.icon, severity: w.severity, source: w.source, id: w.id, provider: w.provider || '', area: w.area || '' } })) : []);
+    setGeo('weather', activeLayers.weather && data.weather_events ? data.weather_events.map((w) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [w.lng, w.lat] }, properties: { title: w.title, type: w.type, icon: w.icon, severity: w.severity, source: w.source, id: w.id, provider: w.provider || '', area: w.area || '' } })) : []);
   }, [mapReady, data.weather_events, activeLayers.weather, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('infrastructure', activeLayers.infrastructure && data.infrastructure ? data.infrastructure.map((i: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [i.lng, i.lat] }, properties: { name: i.name, city: i.city, country: i.country, status: i.status, reactors: i.reactors, capacityMW: i.capacityMW, owner: i.owner } })) : []);
+    setGeo('infrastructure', activeLayers.infrastructure && data.infrastructure ? data.infrastructure.map((i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [i.lng, i.lat] }, properties: { name: i.name, city: i.city, country: i.country, status: i.status, reactors: i.reactors, capacityMW: i.capacityMW, owner: i.owner } })) : []);
   }, [mapReady, data.infrastructure, activeLayers.infrastructure, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('maritime', activeLayers.maritime && data.maritime_ports ? data.maritime_ports.map((p: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] }, properties: { name: p.name, country: p.country, type: p.type, volume: p.volume, fleet: p.fleet, rank: p.rank } })) : []);
-    setGeo('maritime-choke', activeLayers.maritime && data.maritime_chokepoints ? data.maritime_chokepoints.map((c: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] }, properties: { name: c.name, traffic: c.traffic, risk: c.risk } })) : []);
-    setGeo('maritime-ships', activeLayers.maritime && data.maritime_ships ? data.maritime_ships.map((s: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { name: s.name || s.mmsi?.toString(), type: s.type || 'cargo', speed: s.speed, heading: s.heading, course: s.course, trueHeading: s.trueHeading, rot: s.rot, navStatus: s.navStatus, source: s.source, destination: s.destination, matchedDestination: s.matchedDestination, mmsi: s.mmsi, eta: s.eta, draught: s.draught, imo: s.imo, callsign: s.callsign, typeCode: s.typeCode, timestamp: s.timestamp } })) : []);
+    setGeo('maritime', activeLayers.maritime && data.maritime_ports ? data.maritime_ports.map((p) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [p.lng, p.lat] }, properties: { name: p.name, country: p.country, type: p.type, volume: p.volume, fleet: p.fleet, rank: p.rank } })) : []);
+    setGeo('maritime-choke', activeLayers.maritime && data.maritime_chokepoints ? data.maritime_chokepoints.map((c) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [c.lng, c.lat] }, properties: { name: c.name, traffic: c.traffic, risk: c.risk } })) : []);
+    setGeo('maritime-ships', activeLayers.maritime && data.maritime_ships ? data.maritime_ships.map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { name: s.name || s.mmsi?.toString(), type: s.type || 'cargo', speed: s.speed, heading: s.heading, course: s.course, trueHeading: s.trueHeading, rot: s.rot, navStatus: s.navStatus, source: s.source, destination: s.destination, matchedDestination: s.matchedDestination, mmsi: s.mmsi, eta: s.eta, draught: s.draught, imo: s.imo, callsign: s.callsign, typeCode: s.typeCode, timestamp: s.timestamp } })) : []);
   }, [mapReady, data.maritime_ports, data.maritime_chokepoints, data.maritime_ships, activeLayers.maritime, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('balloons', activeLayers.balloons && data.balloons ? data.balloons.map((b: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [b.lng, b.lat] }, properties: { callsign: b.callsign, type: b.type, status: b.status, altitude: b.altitude, speed: b.speed, verticalRate: b.verticalRate, temperature: b.temperature, color: b.color } })) : []);
+    setGeo('balloons', activeLayers.balloons && data.balloons ? data.balloons.map((b) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [b.lng, b.lat] }, properties: { callsign: b.callsign, type: b.type, status: b.status, altitude: b.altitude, speed: b.speed, verticalRate: b.verticalRate, temperature: b.temperature, color: b.color } })) : []);
   }, [mapReady, data.balloons, activeLayers.balloons, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('radiation', activeLayers.radiation && data.radiation ? data.radiation.map((r: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] }, properties: { name: r.name, city: r.city, country: r.country, reading: r.reading, status: r.status, network: r.network } })) : []);
+    setGeo('radiation', activeLayers.radiation && data.radiation ? data.radiation.map((r) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [r.lng, r.lat] }, properties: { name: r.name, city: r.city, country: r.country, reading: r.reading, status: r.status, network: r.network } })) : []);
   }, [mapReady, data.radiation, activeLayers.radiation, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('live-news', activeLayers.live_news && data.live_feeds ? data.live_feeds.map((f: any) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [f.lng, f.lat] }, properties: { name: f.name, city: f.city, country: f.country, url: f.url, category: f.category, embed_allowed: f.embed_allowed !== false } })) : []);
+    setGeo('live-news', activeLayers.live_news && data.live_feeds ? data.live_feeds.map((f) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [f.lng, f.lat] }, properties: { name: f.name, city: f.city, country: f.country, url: f.url, category: f.category, embed_allowed: f.embed_allowed !== false } })) : []);
   }, [mapReady, data.live_feeds, activeLayers.live_news, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;
     const items = data.news || [];
     setGeo('sigint-news', activeLayers.news_intel && items.length > 0
-      ? items.filter((n: any) => n.coords?.length === 2).map((n: any) => ({
+      ? items.filter((n): n is NewsItem & { coords: [number, number] } => n.coords?.length === 2).map((n) => ({
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [n.coords[1], n.coords[0]] },
           properties: { title: n.title, source: n.source, risk_score: n.risk_score, link: n.link }
@@ -2232,11 +2253,11 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('cables', activeLayers.cables && data.submarine_cables ? data.submarine_cables.map((c: any) => ({
+    setGeo('cables', activeLayers.cables && data.submarine_cables ? data.submarine_cables.map((c) => ({
       type: 'Feature', geometry: c.geometry,
       properties: { name: c.properties?.name, color: c.properties?.color, length_km: c.properties?.length_km, rfs_year: c.properties?.rfs_year, owners: c.properties?.owners, landing_points: c.properties?.landing_points }
     })) : []);
-    setGeo('cable-landing-points', activeLayers.cables && data.submarine_cables_landing_points ? data.submarine_cables_landing_points.map((lp: any) => ({
+    setGeo('cable-landing-points', activeLayers.cables && data.submarine_cables_landing_points ? data.submarine_cables_landing_points.map((lp) => ({
       type: 'Feature', geometry: lp.geometry,
       properties: { name: lp.properties?.name }
     })) : []);
@@ -2244,7 +2265,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('ransomware', activeLayers.ransomware && data.ransomware ? data.ransomware.map((r: any) => ({
+    setGeo('ransomware', activeLayers.ransomware && data.ransomware ? data.ransomware.map((r) => ({
       type: 'Feature', geometry: r.geometry,
       properties: { ...r.properties }
     })) : []);
@@ -2252,7 +2273,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('eurepoc', activeLayers.eurepoc && data.eurepoc ? data.eurepoc.map((r: any) => ({
+    setGeo('eurepoc', activeLayers.eurepoc && data.eurepoc ? data.eurepoc.map((r) => ({
       type: 'Feature', geometry: r.geometry,
       properties: { ...r.properties }
     })) : []);
@@ -2260,7 +2281,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('power_plants', activeLayers.power_plants && data.power_plants ? data.power_plants.map((p: any) => ({
+    setGeo('power_plants', activeLayers.power_plants && data.power_plants ? data.power_plants.map((p) => ({
       type: 'Feature', geometry: p.geometry,
       properties: { ...p.properties }
     })) : []);
@@ -2353,7 +2374,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
     // Switch to globe and fly to the sweep location
     try {
-      (map as any).setProjection({ type: 'globe' });
+      map.setProjection({ type: 'globe' });
       map.setSky({ 'sky-color': '#0A0A0F', 'sky-horizon-blend': 0.02, 'horizon-color': '#0A0A0F', 'horizon-fog-blend': 0.02 });
     } catch { /* projection may not be supported */ }
 
@@ -2367,7 +2388,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     }]);
 
     // Build device features spread in a circle around center
-    const allDeviceFeatures = devices.map((d: any, i: number) => {
+    const allDeviceFeatures = devices.map((d: SweepDevice, i: number) => {
       const angle = (i / devices.length) * Math.PI * 2;
       const radius = 0.001 + ((i % 7 + 1) * 0.0004);
       const dLng = centerCoord[0] + Math.cos(angle) * radius * (1 / Math.cos(center.lat * Math.PI / 180));
@@ -2385,7 +2406,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     });
 
     // Connection lines from center to each device
-    const connectionFeatures = allDeviceFeatures.map((f: any) => ({
+    const connectionFeatures = allDeviceFeatures.map((f) => ({
       type: 'Feature' as const,
       geometry: { type: 'LineString' as const, coordinates: [centerCoord, f.geometry.coordinates] },
       properties: { color: f.properties.color },
@@ -2432,11 +2453,11 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     if (!mapReady || !mapRef.current) return;
     const map = mapRef.current;
     try {
-      (map as any).setProjection({ type: projection });
+      map.setProjection({ type: projection });
       if (projection === 'globe') {
         map.easeTo({ pitch: 20, duration: 1200 });
         try {
-          (map as any).setSky({
+          map.setSky({
             'sky-color': '#04040A',
             'sky-horizon-blend': 0.5,
             'horizon-color': '#0a0a1a',

@@ -12,7 +12,15 @@ const COMMODITY_TICKERS = ['GC=F', 'SI=F', 'HG=F', 'NG=F', 'ZW=F', 'ZC=F'];
 const CRYPTO_TICKERS = ['BTC-USD', 'ETH-USD'];
 const INDEX_TICKERS = ['ES=F', 'NQ=F'];
 
-async function fetchYahoo(symbol: string): Promise<any | null> {
+export interface Quote {
+  price: number;
+  change_percent: number;
+  up: boolean;
+}
+
+interface Chokepoint { name?: string; risk?: string }
+
+async function fetchYahoo(symbol: string): Promise<Quote | null> {
   try {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?interval=1d&range=2d`;
     const res = await fetch(url, {
@@ -40,7 +48,7 @@ async function fetchYahoo(symbol: string): Promise<any | null> {
   } catch { return null; }
 }
 
-async function fetchYahooV6(symbol: string): Promise<any | null> {
+async function fetchYahooV6(symbol: string): Promise<Quote | null> {
   try {
     const url = `https://query2.finance.yahoo.com/v6/finance/quote?symbols=${encodeURIComponent(symbol)}`;
     const res = await fetch(url, {
@@ -59,14 +67,14 @@ async function fetchYahooV6(symbol: string): Promise<any | null> {
   } catch { return null; }
 }
 
-async function fetchCoinGecko(): Promise<Record<string, any>> {
+async function fetchCoinGecko(): Promise<Record<string, Quote>> {
   try {
     const res = await fetch('https://api.coingecko.com/api/v3/simple/price?ids=bitcoin,ethereum&vs_currencies=usd&include_24hr_change=true', {
       signal: AbortSignal.timeout(8000),
     });
     if (!res.ok) return {};
     const data = await res.json();
-    const result: Record<string, any> = {};
+    const result: Record<string, Quote> = {};
     if (data.bitcoin) {
       result['Bitcoin'] = {
         price: Math.round(data.bitcoin.usd * 100) / 100,
@@ -85,7 +93,7 @@ async function fetchCoinGecko(): Promise<Record<string, any>> {
   } catch { return {}; }
 }
 
-async function fetchQuote(symbol: string): Promise<any | null> {
+async function fetchQuote(symbol: string): Promise<Quote | null> {
   let result = await fetchYahoo(symbol);
   if (!result) result = await fetchYahooV6(symbol);
   return result;
@@ -100,11 +108,11 @@ const CRYPTO_NAMES: Record<string, string> = { 'BTC-USD': 'Bitcoin', 'ETH-USD': 
 const INDEX_NAMES: Record<string, string> = { 'ES=F': 'S&P 500', 'NQ=F': 'Nasdaq 100' };
 
 export interface MarketsPayload {
-  stocks: Record<string, any>;
-  oil: Record<string, any>;
-  commodities: Record<string, any>;
-  crypto: Record<string, any>;
-  indices: Record<string, any>;
+  stocks: Record<string, Quote>;
+  oil: Record<string, Quote>;
+  commodities: Record<string, Quote>;
+  crypto: Record<string, Quote>;
+  indices: Record<string, Quote>;
   scm_alerts: string[];
   timestamp: string;
 }
@@ -119,16 +127,16 @@ export async function fetchMarkets(): Promise<MarketsPayload> {
     fetchCoinGecko(),
   ]);
 
-  const stocks: Record<string, any> = {};
+  const stocks: Record<string, Quote> = {};
   for (const { symbol, data } of stockResults) { if (data) stocks[symbol] = data; }
-  const oil: Record<string, any> = {};
+  const oil: Record<string, Quote> = {};
   for (const { symbol, data } of oilResults) { if (data) oil[OIL_NAMES[symbol] || symbol] = data; }
-  const commodities: Record<string, any> = {};
+  const commodities: Record<string, Quote> = {};
   for (const { symbol, data } of commodityResults) { if (data) commodities[COMMODITY_NAMES[symbol] || symbol] = data; }
-  const crypto: Record<string, any> = {};
+  const crypto: Record<string, Quote> = {};
   for (const { symbol, data } of yahooResults) { if (data) crypto[CRYPTO_NAMES[symbol] || symbol] = data; }
   for (const [name, data] of Object.entries(cgCrypto)) { if (!crypto[name]) crypto[name] = data; }
-  const indices: Record<string, any> = {};
+  const indices: Record<string, Quote> = {};
   for (const { symbol, data } of indexResults) { if (data) indices[INDEX_NAMES[symbol] || symbol] = data; }
 
   // SCM: chokepoint → commodity correlation (best-effort; maritime served from same app).
@@ -136,11 +144,11 @@ export async function fetchMarkets(): Promise<MarketsPayload> {
   try {
     const maritimeRes = await fetch(`${internalOrigin()}/api/maritime`, { signal: AbortSignal.timeout(3000) });
     if (maritimeRes.ok) {
-      const maritimeData = await maritimeRes.json();
+      const maritimeData = (await maritimeRes.json()) as { chokepoints?: Chokepoint[] };
       const chokepoints = maritimeData.chokepoints || [];
-      const hormuz = chokepoints.find((c: any) => c.name === 'Strait of Hormuz');
-      const suez = chokepoints.find((c: any) => c.name === 'Suez Canal');
-      const panama = chokepoints.find((c: any) => c.name === 'Panama Canal');
+      const hormuz = chokepoints.find((c) => c.name === 'Strait of Hormuz');
+      const suez = chokepoints.find((c) => c.name === 'Suez Canal');
+      const panama = chokepoints.find((c) => c.name === 'Panama Canal');
       if (hormuz && (hormuz.risk === 'CRITICAL' || hormuz.risk === 'HIGH')) {
         scm_alerts.push(`🚨 HORMUZ ${hormuz.risk}: High risk of WTI/Brent Crude price spike due to congestion.`);
       }

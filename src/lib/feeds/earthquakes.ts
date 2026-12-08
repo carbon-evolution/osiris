@@ -6,7 +6,8 @@
  * Used by both the /api/earthquakes route (via cacheFirst) and the worker scheduler.
  */
 
-type Quake = {
+export type Quake = {
+
   id: string;
   lat: number;
   lng: number;

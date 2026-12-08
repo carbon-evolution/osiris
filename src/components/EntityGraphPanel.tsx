@@ -14,7 +14,7 @@ const ForceGraph2D = dynamic(() => import('react-force-graph-2d'), { ssr: false 
 
 // ── TYPES ──
 
-interface EntityNode {
+export interface EntityNode {
   id: string;
   label: string;
   type: 'aircraft' | 'vessel' | 'company' | 'person' | 'country' | 'event' | 'sanction' | 'ip' | 'apt' | 'cve';
@@ -22,7 +22,7 @@ interface EntityNode {
   x?: number; y?: number;
 }
 
-interface EntityLink {
+export interface EntityLink {
   source: string | EntityNode;
   target: string | EntityNode;
   label: string;
@@ -44,10 +44,23 @@ const TYPE_ICONS: Record<string, typeof Plane> = {
   ip: Wifi, apt: ShieldAlert, cve: ShieldAlert,
 };
 
+/** Node types the graph can expand by resolving them against /api/entity. */
+const RESOLVABLE_TYPES = new Set(['aircraft', 'vessel', 'company', 'person', 'ip', 'country', 'apt', 'cve']);
+
 // ── PROPS ──
 
+/** What the dashboard asks the graph panel to show. */
+export interface EntityGraphTarget {
+  type: string;
+  id: string;
+  label?: string;
+  properties?: Record<string, unknown>;
+  seedGraph?: { nodes: EntityNode[]; links: EntityLink[] };
+}
+
 interface Props {
-  entity: { type: string; id: string; label?: string; properties?: Record<string, unknown>; seedGraph?: { nodes: EntityNode[]; links: EntityLink[] } } | null;
+  entity: EntityGraphTarget | null;
+
   onClose: () => void;
 }
 
@@ -143,7 +156,6 @@ function EntityGraphPanel({ entity, onClose }: Props) {
     expandEntity(entity.type, entity.id, entity.properties);
   }, [entity]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const RESOLVABLE_TYPES = new Set(['aircraft', 'vessel', 'company', 'person', 'ip', 'country', 'apt', 'cve']);
 
   const handleNodeClick = useCallback((node: NodeObject) => {
     const n = node as EntityNode;

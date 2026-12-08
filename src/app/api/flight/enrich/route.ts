@@ -56,7 +56,7 @@ interface EnrichedAircraft {
   photo_full?: string;
 }
 
-interface EnrichResult {
+export interface EnrichResult {
   route?: EnrichedRoute;
   aircraft?: EnrichedAircraft;
 }

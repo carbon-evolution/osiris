@@ -5,18 +5,36 @@ import dynamic from 'next/dynamic';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Layers, BarChart3, Newspaper, Search, X, Globe, MapPinned, Radar, Satellite, Moon, ExternalLink, AlertTriangle, Database, Network, ShieldAlert } from 'lucide-react';
 import IntelFeed from '@/components/IntelFeed';
+import type { DashboardData, FeedJson, GeoRow, OsirisIntelEntity, RegionDossier, ScanTarget, SweepData } from '@/lib/dashboard/types';
+import type { EntityGraphTarget, EntityLink, EntityNode } from '@/components/EntityGraphPanel';
+import type { ReconFinding } from '@/components/OsintPanel';
+import type { SpaceWeatherSummary } from '@/components/MarketsPanel';
+import type { CctvCamera } from '@/app/api/cctv/types';
+
+/** The camera a map popup describes (its fields arrive through jsArg as plain JSON). */
+function toCamera(e: OsirisIntelEntity): CctvCamera {
+  const str = (v: unknown) => (typeof v === 'string' ? v : undefined);
+  return {
+    id: String(e.id ?? ''), name: str(e.name) ?? '', city: str(e.city) ?? '', country: str(e.country) ?? '',
+    source: str(e.source) ?? '', lat: Number(e.lat), lng: Number(e.lng),
+    feed_url: str(e.feed_url), stream_url: str(e.stream_url), external_url: str(e.external_url),
+    stream_type: str(e.stream_type) as CctvCamera['stream_type'],
+  };
+}
+
+/** One entry of public/data/submarine-cables-meta.json. */
+interface CableMeta { id: string; length?: string; rfs_year?: number; owners?: string; landing_points?: unknown }
 
 /** Unwrap longitudes to prevent 340° dateline jumps in Mapbox rendering.
  *  Converts [-163, 176] -> [-163, -184] so line crosses dateline correctly. */
-function unwrapCableLongitudes(features: any[]): any[] {
+function unwrapCableLongitudes(features: GeoJSON.Feature[]): GeoJSON.Feature[] {
   return features.map(f => {
     if (!f.geometry) return f;
-    const coords = f.geometry.coordinates;
     if (f.geometry.type === 'MultiLineString') {
-      return { ...f, geometry: { ...f.geometry, coordinates: coords.map((line: number[][]) => unwrapLine(line)) } };
+      return { ...f, geometry: { ...f.geometry, coordinates: f.geometry.coordinates.map((line) => unwrapLine(line)) } };
     }
     if (f.geometry.type === 'LineString') {
-      return { ...f, geometry: { ...f.geometry, coordinates: unwrapLine(coords) } };
+      return { ...f, geometry: { ...f.geometry, coordinates: unwrapLine(f.geometry.coordinates) } };
     }
     return f;
   });
@@ -113,22 +131,23 @@ function getYouTubeWatchUrl(url: string): string {
 // same family, and every other threat source (Live Malware families +
 // AbuseIPDB / Blocklist.de / SSL Blacklist / Phishing) all linked into a
 // central MITRE ATT&CK hub with tracked APT groups.
-function buildThreatGraph(clicked: any, data: any) {
+function buildThreatGraph(clicked: OsirisIntelEntity, data: DashboardData): { nodes: EntityNode[]; links: EntityLink[] } {
   const ip: string = clicked?.ip || '';
-  const family: string = (clicked?.threat_type || clicked?.malware || 'Unknown Threat').trim() || 'Unknown Threat';
-  const nodes: any[] = [];
-  const links: any[] = [];
+  const family: string = String(clicked?.threat_type || clicked?.malware || 'Unknown Threat').trim() || 'Unknown Threat';
+  const nodes: EntityNode[] = [];
+  const links: EntityLink[] = [];
   const seen = new Set<string>();
-  const addNode = (n: any) => { if (!seen.has(n.id)) { seen.add(n.id); nodes.push(n); } };
+  const addNode = (n: EntityNode) => { if (!seen.has(n.id)) { seen.add(n.id); nodes.push(n); } };
   const addLink = (source: string, target: string, label: string) => links.push({ source, target, label });
 
   const root = `ip:${ip}`;
   addNode({ id: root, label: ip, type: 'ip', properties: { threat_type: family, status: clicked?.status || '' } });
 
   // Normalised pool of all threats across the loaded sources.
-  const pool: any[] = [
-    ...((data?.malware_threats || []).map((t: any) => ({ ip: t.ip, fam: t.malware || t.threat_type || 'Malware C2 & Attackers', country: t.country }))),
-    ...((data?.threat_intel || []).map((t: any) => ({ ip: t.ip, fam: t.malware || t.threat_type || 'Threat Intel', country: t.country }))),
+  const toPoolEntry = (t: GeoRow, fallback: string) => ({ ip: String(t.ip ?? ''), fam: String(t.malware || t.threat_type || fallback), country: t.country ? String(t.country) : '' });
+  const pool = [
+    ...(data?.malware_threats || []).map((t) => toPoolEntry(t, 'Malware C2 & Attackers')),
+    ...(data?.threat_intel || []).map((t) => toPoolEntry(t, 'Threat Intel')),
   ].filter((t) => t.ip);
 
   // The clicked node's family.
@@ -178,9 +197,9 @@ function buildThreatGraph(clicked: any, data: any) {
 export default function Dashboard() {
   // Feed data lives in state so renders read a committed value; dataRef mirrors
   // it for async callbacks that need the latest merged data.
-  const [data, setData] = useState<any>({});
-  const dataRef = useRef<any>(data);
-  const mergeData = useCallback((patch: any) => {
+  const [data, setData] = useState<DashboardData>({});
+  const dataRef = useRef<DashboardData>(data);
+  const mergeData = useCallback((patch: Partial<DashboardData>) => {
     dataRef.current = { ...dataRef.current, ...patch };
     setData(dataRef.current);
   }, []);
@@ -190,15 +209,15 @@ export default function Dashboard() {
   const [backendStatus, setBackendStatus] = useState<'connecting' | 'connected' | 'error'>('connecting');
   const [mapView, setMapView] = useState({ zoom: 2.5, latitude: 20 });
   const [flyToLocation, setFlyToLocation] = useState<{ lat: number; lng: number; ts: number } | null>(null);
-  const [, setGlobalStats] = useState<any>(null);
+  const [, setGlobalStats] = useState<unknown>(null);
   const mouseCoordsRef = useRef<{ lat: number; lng: number } | null>(null);
   const coordsDisplayRef = useRef<HTMLDivElement>(null);
   const [locationLabel, setLocationLabel] = useState('');
-  const [regionDossier, setRegionDossier] = useState<any>(null);
+  const [regionDossier, setRegionDossier] = useState<RegionDossier | null>(null);
   const [dossierLoading, setDossierLoading] = useState(false);
   const [showSplash, setShowSplash] = useState(true);
-  const [activeCamera, setActiveCamera] = useState<any>(null);
-  const [spaceWeather, setSpaceWeather] = useState<any>(null);
+  const [activeCamera, setActiveCamera] = useState<CctvCamera | null>(null);
+  const [spaceWeather, setSpaceWeather] = useState<SpaceWeatherSummary | null>(null);
   const [showLayers, setShowLayers] = useState(true);
   const [showMarkets, setShowMarkets] = useState(false);
   const [showAlerts, setShowAlerts] = useState(false);
@@ -210,19 +229,20 @@ export default function Dashboard() {
   const [mobilePanel, setMobilePanel] = useState<'layers'|'markets'|'intel'|'search'|'recon'|null>(null);
   const [mapProjection, setMapProjection] = useState<'globe'|'mercator'>('globe');
   const [mapStyle, setMapStyle] = useState<'dark'|'satellite'>('dark');
-  const [sweepData, setSweepData] = useState<any>(null);
-  const [scanTargets, setScanTargets] = useState<any[]>([]);
+  const [sweepData, setSweepData] = useState<SweepData | null>(null);
+  const [scanTargets, setScanTargets] = useState<ScanTarget[]>([]);
   // Recon/OSINT findings — the investigator's lookup results, surfaced as a
   // dedicated list (Cyber Intel panel) and plotted on the map (scan-targets).
-  const [reconFindings, setReconFindings] = useState<any[]>([]);
-  const handleReconFinding = useCallback((f: any) => {
+  const [reconFindings, setReconFindings] = useState<ReconFinding[]>([]);
+  const handleReconFinding = useCallback((f: ReconFinding) => {
     setReconFindings(prev => [f, ...prev.filter(p => p.id !== f.id)].slice(0, 25));
-    if (typeof f.lat === 'number' && typeof f.lng === 'number') {
-      setScanTargets(prev => [{ id: f.id, timestamp: f.ts, lat: f.lat, lng: f.lng, type: f.tool, malicious: f.malicious, verdict: f.verdict }, ...prev.filter(t => t.id !== f.id)].slice(0, 10));
-      setFlyToLocation({ lat: f.lat, lng: f.lng, ts: Date.now() });
+    const { lat, lng } = f;
+    if (typeof lat === 'number' && typeof lng === 'number') {
+      setScanTargets(prev => [{ id: f.id, timestamp: f.ts, lat, lng, type: f.tool, malicious: f.malicious, verdict: f.verdict }, ...prev.filter(t => t.id !== f.id)].slice(0, 10));
+      setFlyToLocation({ lat, lng, ts: Date.now() });
     }
   }, []);
-  const [entityGraphTarget, setEntityGraphTarget] = useState<{ type: string; id: string; label?: string; properties?: Record<string, any>; seedGraph?: { nodes: any[]; links: any[] } } | null>(null);
+  const [entityGraphTarget, setEntityGraphTarget] = useState<EntityGraphTarget | null>(null);
   const [demoMode] = useState(false);
   const [osirisTheme, setOsirisTheme] = useState<'core'|'ghost'>('core');
 
@@ -300,7 +320,7 @@ export default function Dashboard() {
       // eslint-disable-next-line react-hooks/set-state-in-effect -- restores layers from window.location after mount; reading it during render would break hydration
       setActiveLayers(prev => {
         const next = { ...prev };
-        Object.keys(next).forEach(k => { (next as any)[k] = active.includes(k); });
+        (Object.keys(next) as (keyof typeof next)[]).forEach(k => { next[k] = active.includes(k); });
         return next;
       });
     }
@@ -408,26 +428,26 @@ export default function Dashboard() {
     } catch (e) { console.warn('[OSIRIS] Suppressed error:', e instanceof Error ? e.message : e); } finally { setDossierLoading(false); }
   }, []);
   // Entity click handler (hoisted from JSX to comply with Rules of Hooks - Fixes #113)
-  const handleEntityClick = useCallback((entity: any) => {
-    if (entity?.type === 'cctv') setActiveCamera(entity);
-    if (entity?.type === 'live_news' && entity.url) {
+  const handleEntityClick = useCallback((entity: OsirisIntelEntity) => {
+    if (entity?.type === 'cctv') setActiveCamera(toCamera(entity));
+    if (entity?.type === 'live_news' && typeof entity.url === 'string' && entity.url) {
       setLiveFeedUrl(entity.url);
-      setLiveFeedName(entity.name);
+      setLiveFeedName(entity.name ?? '');
       setLiveFeedEmbedAllowed(entity.embed_allowed !== false);
     }
   }, []);
 
   // Global handler for map popups to manually open the Intel Graph
   useEffect(() => {
-    (window as any).openOsirisIntel = (entity: any) => {
+    window.openOsirisIntel = (entity: OsirisIntelEntity) => {
       if (entity?.callsign || entity?.icao24) {
-        setEntityGraphTarget({ type: 'aircraft', id: entity.callsign?.trim() || entity.icao24, label: entity.callsign?.trim() || entity.icao24, properties: { model: entity.model, registration: entity.registration, icao24: entity.icao24 } });
+        setEntityGraphTarget({ type: 'aircraft', id: entity.callsign?.trim() || entity.icao24 || '', label: entity.callsign?.trim() || entity.icao24, properties: { model: entity.model, registration: entity.registration, icao24: entity.icao24 } });
         setShowEntityGraph(true);
       } else if (entity?.type === 'vessel' || entity?.mmsi || entity?.imo) {
-        setEntityGraphTarget({ type: 'vessel', id: entity.imo || entity.mmsi || entity.name, label: entity.name || entity.imo, properties: { flag: entity.flag, speed: entity.speed, destination: entity.destination } });
+        setEntityGraphTarget({ type: 'vessel', id: String(entity.imo || entity.mmsi || entity.name || ''), label: entity.name || (entity.imo != null ? String(entity.imo) : undefined), properties: { flag: entity.flag, speed: entity.speed, destination: entity.destination } });
         setShowEntityGraph(true);
       } else if (entity?.type === 'apt' && (entity?.group_id || entity?.group)) {
-        const aptId = entity.group_id || entity.group;
+        const aptId = entity.group_id || entity.group || '';
         setEntityGraphTarget({ type: 'apt', id: aptId, label: entity.group || aptId, properties: { country: entity.country, techniques: entity.techniques } });
         setShowEntityGraph(true);
       } else if (entity?.type === 'cve' && entity?.id) {
@@ -445,14 +465,14 @@ export default function Dashboard() {
         setEntityGraphTarget({ type: 'country', id: entity.country, label: entity.country, properties: {} });
         setShowEntityGraph(true);
       } else if (entity?.type === 'cctv' && entity?.id) {
-        setActiveCamera(entity);
+        setActiveCamera(toCamera(entity));
       }
     };
-    return () => { delete (window as any).openOsirisIntel; };
+    return () => { delete window.openOsirisIntel; };
   }, []);
 
   // ── SHARED FETCH UTILITY (Fixes #107 — single definition, not 3 copies) ──
-  const fetchEndpoint = useCallback(async (url: string, transform?: (d: any) => any, options?: RequestInit) => {
+  const fetchEndpoint = useCallback(async (url: string, transform?: (d: FeedJson) => Partial<DashboardData>, options?: RequestInit) => {
     if (typeof document !== 'undefined' && document.hidden) return;
     try {
       // Force the browser to bypass its local disk cache for real-time data
@@ -480,7 +500,7 @@ export default function Dashboard() {
       console.warn('[OSIRIS] Suppressed error:', e instanceof Error ? e.message : e);
       setBackendStatus('error');
     }
-  }, []);
+  }, [mergeData]);
 
   // ── PROGRESSIVE DATA LOADING (request-optimized) ──
   useEffect(() => {
@@ -583,7 +603,7 @@ export default function Dashboard() {
     // Submarine Cables
     if (activeLayers.cables && !layerFetchedRef.current.has('cables')) {
       (async () => {
-        const patch: Record<string, any> = {};
+        const patch: Partial<DashboardData> = {};
         try {
           const ts = Date.now();
       const res = await fetch(`/data/submarine-cables.json?v=${ts}`);
@@ -600,10 +620,10 @@ export default function Dashboard() {
           const metaRes = await fetch(`/data/submarine-cables-meta.json?v=${ts}`);
           if (metaRes.ok) {
             const metaData = await metaRes.json();
-            const metaMap = new Map<string, any>();
-            metaData.forEach((m: any) => { if (m.id) metaMap.set(m.id, m); });
-            const enriched = (patch.submarine_cables || dataRef.current.submarine_cables || []).map((f: any) => {
-              const meta = metaMap.get(f.properties.id);
+            const metaMap = new Map<string, CableMeta>();
+            (metaData as CableMeta[]).forEach((m) => { if (m.id) metaMap.set(m.id, m); });
+            const enriched = (patch.submarine_cables || dataRef.current.submarine_cables || []).map((f) => {
+              const meta = metaMap.get(String(f.properties?.id));
               if (meta) {
                 return { ...f, properties: { ...f.properties,
                   length: meta.length,
@@ -662,7 +682,7 @@ export default function Dashboard() {
         fetchEndpoint('/api/infrastructure/power-plants', d => ({ power_plants: d.features }));
         layerFetchedRef.current.add('power_plants');
       }
-    }, [activeLayers]);
+    }, [activeLayers, fetchEndpoint, mergeData]);
 
   // ── LAYER-AWARE POLLING — only poll data for active layers ──
   useEffect(() => {
@@ -1360,7 +1380,11 @@ export default function Dashboard() {
                   </div>
                 )}
                 {regionDossier.head_of_state && (<div><div className="hud-label mb-0.5">HEAD OF STATE</div><div className="text-xs text-[var(--gold-primary)]">{regionDossier.head_of_state.name}</div><div className="text-[8px] text-[var(--text-muted)]">{regionDossier.head_of_state.position}</div></div>)}
-                {regionDossier.wikipedia && (<div><div className="hud-label mb-1">INTELLIGENCE BRIEF</div><div className="flex gap-3">{regionDossier.wikipedia.thumbnail && <img src={regionDossier.wikipedia.thumbnail} alt="" className="w-14 h-14 rounded object-cover flex-shrink-0" />}<p className="text-[8px] text-[var(--text-secondary)] leading-relaxed">{regionDossier.wikipedia.extract}</p></div></div>)}
+                {regionDossier.wikipedia && (<div><div className="hud-label mb-1">INTELLIGENCE BRIEF</div><div className="flex gap-3">{regionDossier.wikipedia.thumbnail && (
+                  // eslint-disable-next-line @next/next/no-img-element -- Wikipedia thumbnail from an arbitrary host; next/image needs each host configured
+                  <img src={regionDossier.wikipedia.thumbnail} alt="" className="w-14 h-14 rounded object-cover flex-shrink-0" />
+                )}
+<p className="text-[8px] text-[var(--text-secondary)] leading-relaxed">{regionDossier.wikipedia.extract}</p></div></div>)}
               </div>
             )}
           </div>

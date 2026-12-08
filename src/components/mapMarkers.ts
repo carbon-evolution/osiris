@@ -11,6 +11,8 @@
  * stroke-based), so map markers match the icons used in the layer panel.
  */
 
+import type { AddLayerObject } from 'maplibre-gl';
+
 export type IconKey =
   | 'camera' | 'activity' | 'flame' | 'cloud-lightning' | 'radiation' | 'zap'
   | 'triangle-alert' | 'lock' | 'bug' | 'fish' | 'shield-off' | 'ban'
@@ -134,15 +136,27 @@ export function markerImages(m: MarkerLayer): { icon: IconKey; color: string }[]
   return [...m.cases.map((c) => ({ icon: c.icon, color: c.color })), m.fallback];
 }
 
+// Style-property value types, derived from maplibre-gl's own layer types (it
+// does not re-export the style-spec expression types by name).
+type LayerOf<T> = Extract<AddLayerObject, { type: T }>;
+type SymbolLayout = NonNullable<LayerOf<'symbol'>['layout']>;
+type CirclePaint = NonNullable<LayerOf<'circle'>['paint']>;
+/** A data-driven colour: a literal, or an expression such as `match` / `interpolate`. */
+export type ColorValue = CirclePaint['circle-color'];
+export type IconImageValue = SymbolLayout['icon-image'];
+export type IconSizeValue = SymbolLayout['icon-size'];
+export type IconRotateValue = SymbolLayout['icon-rotate'];
+
 /** The MapLibre `icon-image` value (a plain id, or a `match` expression). */
-export function markerIconImage(m: MarkerLayer): unknown {
+export function markerIconImage(m: MarkerLayer): IconImageValue {
   if ('icon' in m) return markerImageId(m.icon, m.color);
   const match: unknown[] = ['match', ['get', m.property]];
   for (const c of m.cases) {
     match.push(c.value, markerImageId(c.icon, c.color));
   }
   match.push(markerImageId(m.fallback.icon, m.fallback.color));
-  return match;
+  // Built pairwise, so TypeScript can't check the match tuple's arity itself.
+  return match as IconImageValue;
 }
 
 /**
@@ -217,7 +231,8 @@ export function renderMarkerIcon(
 }
 
 /** Zoom-interpolated icon size (icons are rendered at 48px). */
-export const MARKER_ICON_SIZE: unknown = [
+export const MARKER_ICON_SIZE: IconSizeValue = [
   'interpolate', ['linear'], ['zoom'],
   1, 0.28, 5, 0.36, 10, 0.45, 14, 0.55,
 ];
+

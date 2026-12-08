@@ -8,7 +8,7 @@
     "scanner": "cd ../osiris-scanner && npm start",
     "build": "next build",
     "start": "next start",
-    "lint": "eslint",
+    "lint": "eslint . --max-warnings 0",
     "test": "vitest run",
     "test:watch": "vitest",
     "services:up": "docker compose -f backend/docker-compose.data.yml --profile lean up -d --wait postgres redis",
