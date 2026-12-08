@@ -36,6 +36,7 @@ import { fetchEstoniaCameras } from './estonia';
 import { fetchNetherlandsCameras } from './netherlands';
 import { fetchIndonesiaCameras } from './indonesia';
 import { fetchDenmarkCameras } from './denmark';
+import type { CctvCamera } from './types';
 
 
 /**
@@ -47,14 +48,29 @@ import { fetchDenmarkCameras } from './denmark';
 
 // ═══ CAMERA SOURCE DEFINITIONS ═══
 
+interface TflJamCam {
+  id?: string;
+  lat: number;
+  lon: number;
+  commonName?: string;
+  additionalProperties?: { key: string; value: string }[];
+}
+
+interface WsdotCamera {
+  CameraID: number;
+  CameraLocation?: { Latitude: number; Longitude: number };
+  Title?: string;
+  ImageURL?: string;
+}
+
 // ── UK: Transport for London JamCams (~900) ──
-async function fetchTfLCameras(): Promise<any[]> {
+async function fetchTfLCameras(): Promise<CctvCamera[]> {
   try {
     const res = await stealthFetch('https://api.tfl.gov.uk/Place/Type/JamCam', { signal: AbortSignal.timeout(12000) });
     if (!res.ok) return [];
-    const data = await res.json();
-    return (data || []).map((cam: any) => {
-      const imgProp = cam.additionalProperties?.find((p: any) => p.key === 'imageUrl');
+    const data: TflJamCam[] | null = await res.json();
+    return (data || []).map((cam: TflJamCam): CctvCamera => {
+      const imgProp = cam.additionalProperties?.find((p) => p.key === 'imageUrl');
       const camId = cam.id?.replace('JamCams_', '') || '';
       return {
         id: `tfl-${cam.id}`, lat: cam.lat, lng: cam.lon,
@@ -62,27 +78,28 @@ async function fetchTfLCameras(): Promise<any[]> {
         feed_url: imgProp?.value || `https://s3-eu-west-1.amazonaws.com/jamcams.tfl.gov.uk/${camId}.jpg`,
         source: 'TfL',
       };
-    }).filter((c: any) => c.lat && c.lng);
+    }).filter((c) => c.lat && c.lng);
   } catch { return []; }
 }
 
 // ── US-WEST: WSDOT Washington State (~500) ──
-async function fetchWSDOTCameras(): Promise<any[]> {
+async function fetchWSDOTCameras(): Promise<CctvCamera[]> {
   try {
     const res = await stealthFetch('https://data.wsdot.wa.gov/log/public/cameras.json', { signal: AbortSignal.timeout(12000) });
     if (!res.ok) return [];
-    const data = await res.json();
-    return (data || []).map((cam: any) => ({
-      id: `wsdot-${cam.CameraID}`, lat: cam.CameraLocation?.Latitude, lng: cam.CameraLocation?.Longitude,
+    const data: WsdotCamera[] | null = await res.json();
+
+    return (data || []).map((cam: WsdotCamera): CctvCamera => ({
+      id: `wsdot-${cam.CameraID}`, lat: cam.CameraLocation?.Latitude ?? 0, lng: cam.CameraLocation?.Longitude ?? 0,
       name: cam.Title || 'WSDOT Camera', city: 'Washington', country: 'US',
       feed_url: cam.ImageURL || '', source: 'WSDOT',
-    })).filter((c: any) => c.lat && c.lng && c.feed_url);
+    })).filter((c) => c.lat && c.lng && c.feed_url);
   } catch { return []; }
 }
 
 // ── CANADA: Ottawa, Toronto, Montreal, Quebec ──
-async function fetchCanadaCameras(): Promise<any[]> {
-  const cams: any[] = [];
+async function fetchCanadaCameras(): Promise<CctvCamera[]> {
+  const cams: CctvCamera[] = [];
 
   // Ottawa Municipal Cameras (Comprehensive)
   try {
@@ -213,12 +230,12 @@ async function fetchCanadaCameras(): Promise<any[]> {
     }
   } catch { /* silent */ }
 
-  return cams.filter((c: any) => c.lat && c.lng);
+  return cams.filter((c) => c.lat && c.lng);
 }
 
 // ── US-CENTRAL: Chicago, Houston, Dallas, Denver ──
-async function fetchUSCentralCameras(): Promise<any[]> {
-  const cams: any[] = [];
+async function fetchUSCentralCameras(): Promise<CctvCamera[]> {
+  const cams: CctvCamera[] = [];
   // Illinois DOT
   try {
     const res = await stealthFetch('https://www.travelmidwest.com/lmiga/cameraReport.json', { signal: AbortSignal.timeout(8000) });
@@ -235,12 +252,12 @@ async function fetchUSCentralCameras(): Promise<any[]> {
     }
   } catch { /* silent */ }
 
-  return cams.filter((c: any) => c.lat && c.lng);
+  return cams.filter((c) => c.lat && c.lng);
 }
 
 // ── US-EAST: OH, DC, Florida, Georgia ──
-async function fetchUSEastCameras(): Promise<any[]> {
-  const cams: any[] = [];
+async function fetchUSEastCameras(): Promise<CctvCamera[]> {
+  const cams: CctvCamera[] = [];
 
   // Butler County, OH (from redhunt45 fork)
   cams.push(
@@ -292,21 +309,21 @@ async function fetchUSEastCameras(): Promise<any[]> {
   } catch { /* silent */ }
 
 
-  return cams.filter((c: any) => c.lat && c.lng);
+  return cams.filter((c) => c.lat && c.lng);
 }
 
 // ── EUROPE: Austria (ASFINAG), plus Germany/France via intl-highways ──
-async function fetchEuropeCameras(): Promise<any[]> {
-  const cams: any[] = [];
+async function fetchEuropeCameras(): Promise<CctvCamera[]> {
+  const cams: CctvCamera[] = [];
 
   cams.push(...await fetchAsfinagCameras());
 
-  return cams.filter((c: any) => c.lat && c.lng);
+  return cams.filter((c) => c.lat && c.lng);
 }
 
 // ── ASIA/PACIFIC ──
-async function fetchAsiaCameras(): Promise<any[]> {
-  const cams: any[] = [];
+async function fetchAsiaCameras(): Promise<CctvCamera[]> {
+  const cams: CctvCamera[] = [];
 
   // Singapore Live Traffic Images
   try {
@@ -335,8 +352,8 @@ async function fetchAsiaCameras(): Promise<any[]> {
 
 
 // ── MIDDLE EAST: Israel, Lebanon ──
-async function fetchMiddleEastCameras(): Promise<any[]> {
-  const cams: any[] = [];
+async function fetchMiddleEastCameras(): Promise<CctvCamera[]> {
+  const cams: CctvCamera[] = [];
   
   // Israel Curated (Embedded)
   cams.push(
@@ -378,7 +395,7 @@ async function fetchMiddleEastCameras(): Promise<any[]> {
 }
 
 // ═══ REGION MAPPING ═══
-const REGION_FETCHERS: Record<string, () => Promise<any[]>> = {
+const REGION_FETCHERS: Record<string, () => Promise<CctvCamera[]>> = {
   'middle-east': fetchMiddleEastCameras,
   'uk': fetchTfLCameras,
   'us-west': async () => { const [w, c] = await Promise.all([fetchWSDOTCameras(), fetchCaltransCameras()]); return [...w, ...c]; },
@@ -547,7 +564,8 @@ export async function GET(request: Request) {
       regionsToFetch.map(r => REGION_FETCHERS[r]())
     );
 
-    const allCameras: any[] = [];
+    const allCameras: CctvCamera[] = [];
+
     const sources: Record<string, number> = {};
 
     for (const result of results) {

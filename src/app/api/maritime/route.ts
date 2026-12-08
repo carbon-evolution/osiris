@@ -102,8 +102,38 @@ const AIS_STALE_MS = Number(process.env.AIS_RETENTION_MS) || 6 * 60 * 60 * 1000;
 // Memory cap on the in-memory cache (unique vessels retained at once).
 const AIS_MAX_SHIPS = Number(process.env.AIS_MAX_SHIPS) || 60000;
 
+/** One vessel as assembled from AIS PositionReport + ShipStaticData messages. */
+interface AisShip {
+  id: number;
+  mmsi: number;
+  timestamp: number;
+  name?: string;
+  lat?: number;
+  lng?: number;
+  speed?: number;
+  course?: number;
+  trueHeading?: number;
+  heading?: number;
+  rot?: number;
+  navStatus?: number;
+  source?: string;
+  destination?: string;
+  matchedDestination?: string;
+  callsign?: string;
+  imo?: number;
+  draught?: number;
+  eta?: string;
+  length?: number;
+  typeCode?: number;
+  type?: string;
+  [k: string]: unknown;
+}
+
+/** AIS ETA: {Month, Day, Hour, Minute} in UTC (0 = unavailable). */
+interface AisEta { Month?: number; Day?: number; Hour?: number; Minute?: number }
+
 const globalForAis = globalThis as unknown as {
-  shipsCache: Map<number, any>;
+  shipsCache: Map<number, AisShip>;
   isAisConnecting: boolean;
   aisDirty: Set<number>;
   aisFlusher: ReturnType<typeof setInterval> | null;
@@ -220,8 +250,7 @@ function connectAisStream() {
     return 'other';
   };
 
-  // AIS ETA is {Month, Day, Hour, Minute} in UTC (0 = unavailable).
-  const formatEta = (eta: any) => {
+  const formatEta = (eta: AisEta | undefined) => {
     if (!eta || !eta.Month || !eta.Day) return undefined;
     const pad = (n: number) => String(n).padStart(2, '0');
     return `${pad(eta.Month)}-${pad(eta.Day)} ${pad(eta.Hour ?? 0)}:${pad(eta.Minute ?? 0)} UTC`;
@@ -233,9 +262,10 @@ function connectAisStream() {
       const mmsi = parsed.MetaData?.MMSI;
       if (!mmsi) return;
 
-      const existing = shipsCache.get(mmsi) || {
+      const existing: AisShip = shipsCache.get(mmsi) || {
         id: mmsi, mmsi: mmsi, timestamp: Date.now()
       };
+
 
       // Extract Name from MetaData if available (present in most messages)
       if (parsed.MetaData?.ShipName) {
@@ -365,10 +395,12 @@ export async function GET() {
     let waitingCount = 0;
 
     for (let i = 0; i < ships.length; i++) {
-      if (getDistanceKm(port.lat, port.lng, ships[i].lat, ships[i].lng) < 50) {
+      const { lat, lng, speed } = ships[i];
+      if (lat === undefined || lng === undefined) continue;
+      if (getDistanceKm(port.lat, port.lng, lat, lng) < 50) {
         nearbyCount++;
         // If speed is less than 0.5 knots, consider it anchored/waiting
-        if (ships[i].speed < 0.5 && ships[i].type !== 'military') {
+        if (speed !== undefined && speed < 0.5 && ships[i].type !== 'military') {
           waitingCount++;
         }
       }
@@ -398,8 +430,10 @@ export async function GET() {
   const dynamicChokepoints = CHOKEPOINTS.map(choke => {
     let nearbyCount = 0;
     for (let i = 0; i < ships.length; i++) {
-      if (getDistanceKm(choke.lat, choke.lng, ships[i].lat, ships[i].lng) < 100) nearbyCount++;
+      const { lat, lng } = ships[i];
+      if (lat !== undefined && lng !== undefined && getDistanceKm(choke.lat, choke.lng, lat, lng) < 100) nearbyCount++;
     }
+
     
     // Dynamically adjust risk based on live ship concentration
     let dynamicRisk = choke.risk;
