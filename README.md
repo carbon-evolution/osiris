@@ -200,6 +200,7 @@ Layers are organized into intuitive groups in the left-hand rail. Toggle any lay
 | **Tor Exit Nodes** | Live node list | ❌ |
 | **MITRE ATT&CK** | STIX tactical groups & techniques | ❌ |
 | **abuse.ch URLhaus** | Malware distribution hosts/URLs | Free Auth-Key (`URLHAUS_KEY`) |
+| **NetAPI Nightwatch** | Honeypot attacker IPs, last 48h ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [netapi.com](https://netapi.com/compromised-ips/)) | ❌ |
 | **Blocklist.de** | Brute-force attackers | ❌ |
 | **PhishTank** | Active phishing URLs | ⚠️ now requires registration (feed gated) |
 | **AbuseIPDB** | IP reputation (enrichment) | Optional |
@@ -551,7 +552,7 @@ Every data domain gets its own isolated route under `src/app/api/`:
 | `/api/ransomware` | ransomware.live feed | Keyless |
 | `/api/cyber-intel` | NVD CVEs + Spamhaus DROP + Tor + MITRE | Keyless |
 | `/api/cyber-threats` | CISA KEV + threat stats | Keyless |
-| `/api/malware` | abuse.ch + Blocklist.de + PhishTank | Keyless |
+| `/api/malware` | abuse.ch Feodo Tracker + ThreatFox + MalwareBazaar + NetAPI Nightwatch | Keyless |
 | `/api/country-risk` | Country risk assessment | Multiple sources |
 | `/api/geo` | Server-side IP geolocation | ipapi.co + ip-api.com |
 | `/api/markets` | Yahoo Finance → Google Finance → static | Keyless |
