@@ -200,7 +200,7 @@ Layers are organized into intuitive groups in the left-hand rail. Toggle any lay
 | **Tor Exit Nodes** | Live node list | ❌ |
 | **MITRE ATT&CK** | STIX tactical groups & techniques | ❌ |
 | **abuse.ch URLhaus** | Malware distribution hosts/URLs | Free Auth-Key (`URLHAUS_KEY`) |
-| **NetAPI Nightwatch** | Honeypot attacker IPs, last 48h ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [netapi.com](https://netapi.com/compromised-ips/)) | ❌ |
+| **NetAPI Nightwatch** | Honeypot attacker IPs seen by 3+ sensors, last 48h ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [netapi.com](https://netapi.com/compromised-ips/)) | ❌ |
 | **Blocklist.de** | Brute-force attackers | ❌ |
 | **PhishTank** | Active phishing URLs | ⚠️ now requires registration (feed gated) |
 | **AbuseIPDB** | IP reputation (enrichment) | Optional |
@@ -281,7 +281,7 @@ A premium chat interface powered by **Gemini 2.5 Flash** that correlates **every
 
 A **force-directed relationship graph** that visualizes connections between entities across domains — aircraft, vessels, companies, people, countries, events, sanctions, IPs, APTs, and CVEs. Click any node to expand its relationships and drill into details.
 
-- **Threat-association graph** — Clicking a Live Malware / threat node builds an interconnected web: the IP → its family → sibling IPs of the same family → **every other threat source** (malware families + AbuseIPDB / Blocklist.de / SSL Blacklist / Phishing) → a central **MITRE ATT&CK** hub → tracked APT groups.
+- **Threat-association graph** — Clicking a Malware C2 & Attackers / threat node builds an interconnected web: the IP → its family → sibling IPs of the same family → **every other threat source** (malware families + AbuseIPDB / Blocklist.de / SSL Blacklist / Phishing) → a central **MITRE ATT&CK** hub → tracked APT groups.
 - **Local IP resolver** — IP nodes resolve geolocation/ASN locally (free ip-api.com), so the graph works without any external intel backend; unresolvable types degrade gracefully (no error banner).
 
 ### 📋 Intelligence Feed
