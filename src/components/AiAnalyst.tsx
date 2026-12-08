@@ -19,6 +19,7 @@ import {
   Trash2,
 } from 'lucide-react';
 import type { FeedGroup, IntelligenceContext } from '@/lib/ai-engine';
+import type { DashboardData } from '@/lib/dashboard/types';
 
 /* ═══════════════════════════════════════════════════════════════
    OSIRIS — AI Intelligence Analyst Panel
@@ -29,67 +30,6 @@ import type { FeedGroup, IntelligenceContext } from '@/lib/ai-engine';
 /* ─────────────────────────────────────────────────────────────
    Interfaces
    ───────────────────────────────────────────────────────────── */
-
-interface DashboardData {
-  earthquakes?: EarthquakeItem[];
-  news?: NewsItem[];
-  gdelt?: GdeltEvent[];
-  markets?: MarketData;
-  [key: string]: unknown;
-}
-
-interface EarthquakeItem {
-  id: string;
-  magnitude: number;
-  location: string;
-  lat: number;
-  lng: number;
-  depth: number;
-  time: string;
-  tsunami: boolean;
-  felt: number | null;
-  alert: string | null;
-}
-
-interface NewsItem {
-  id: string;
-  title: string;
-  description: string;
-  link: string;
-  published: string;
-  source: string;
-  risk_score: number;
-  coords: [number, number] | null;
-  machine_assessment: string | null;
-}
-
-interface GdeltEvent {
-  title: string;
-  type: string;
-  lat: number;
-  lng: number;
-  date: string;
-  source: string;
-  tone: number;
-}
-
-interface MarketData {
-  indices?: MarketIndex[];
-  commodities?: MarketCommodity[];
-}
-
-interface MarketIndex {
-  name: string;
-  value: number;
-  change: number;
-  changePercent: number;
-}
-
-interface MarketCommodity {
-  name: string;
-  price: number;
-  change: number;
-}
 
 interface ChatMessage {
   id: string;
@@ -115,12 +55,12 @@ function buildContext(data: DashboardData): IntelligenceContext {
   const earthquakes = (data.earthquakes || []).slice(0, 20).map((eq) => ({
     id: eq.id || generateId(),
     magnitude: eq.magnitude,
-    location: eq.location,
+    location: eq.place,
     latitude: eq.lat,
     longitude: eq.lng,
     depth: eq.depth,
-    timestamp: eq.time,
-    tsunami: eq.tsunami ?? false,
+    timestamp: new Date(eq.time).toISOString(),
+    tsunami: Boolean(eq.tsunami),
     felt: eq.felt ?? null,
     alert: eq.alert ?? null,
   }));
@@ -140,17 +80,16 @@ function buildContext(data: DashboardData): IntelligenceContext {
   const threats = (data.gdelt || []).slice(0, 15).map((ev) => ({
     id: generateId(),
     type: ev.type || 'INCIDENT',
-    title: ev.title,
-    description: ev.title,
-    severity: (ev.tone < -5 ? 'CRITICAL' : ev.tone < -2 ? 'HIGH' : ev.tone < 0 ? 'ELEVATED' : 'LOW') as
-      | 'CRITICAL'
-      | 'HIGH'
-      | 'ELEVATED'
-      | 'LOW',
+    title: ev.name,
+    description: ev.name,
+    // /api/gdelt events carry no tone score, so this was always LOW; kept until
+    // the route exposes a severity signal (ACLED rows do have fatalities).
+    severity: 'LOW' as const,
     region: ev.source || 'Unknown',
     latitude: ev.lat,
     longitude: ev.lng,
-    timestamp: ev.date,
+    timestamp: ev.date ?? '',
+
     source: ev.source || 'GDELT',
   }));
 
@@ -288,13 +227,15 @@ function buildFeeds(data: DashboardData): FeedGroup[] {
   push('CYBER INTEL — MALWARE / APT / TOR / RANSOMWARE', cyber, cyber.length);
 
   // MARKETS — indices + commodities
-  // eslint-disable-next-line @typescript-eslint/no-explicit-any
-  const mk = data.markets as any;
+  // /api/markets keys each section's quotes by display name ({ 'S&P 500': { price, change_percent } }).
+  const mk = data.markets;
   if (mk) {
+    const pct = (q: { change_percent: number }) => `${q.change_percent > 0 ? '+' : ''}${q.change_percent}%`;
     const market = [
-      ...arr(mk.indices).map((i: Record<string, unknown>) => row('IDX', clean(i.name), clean(i.value), i.changePercent != null && `${Number(i.changePercent) > 0 ? '+' : ''}${i.changePercent}%`)),
-      ...arr(mk.commodities).map((c: Record<string, unknown>) => row('CMD', clean(c.name), clean(c.price), c.change != null && `${Number(c.change) > 0 ? '+' : ''}${c.change}`)),
+      ...Object.entries(mk.indices || {}).map(([name, q]) => row('IDX', name, q.price, pct(q))),
+      ...Object.entries(mk.commodities || {}).map(([name, q]) => row('CMD', name, q.price, pct(q))),
     ];
+
     push('MARKETS — INDICES & COMMODITIES', market, market.length);
   }
 

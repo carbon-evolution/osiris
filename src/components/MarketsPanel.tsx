@@ -8,19 +8,15 @@ import {
   TrendingUp, TrendingDown, ChevronDown, ChevronUp, BarChart3,
   Zap, Shield, Droplets, Gem, Bitcoin, LineChart, Maximize2, Minimize2
 } from 'lucide-react';
+import type { MarketsPayload, Quote } from '@/lib/feeds/markets';
 
-/** One quote as served by /api/markets (see src/lib/feeds/markets.ts). */
-interface Quote {
-  price: number;
-  change_percent: number;
-  up?: boolean;
-}
 
-/** Sections (stocks, oil, ...) keyed by display name, plus SCM alert strings. */
-type MarketsData = Record<string, Record<string, Quote> | undefined> & { scm_alerts?: string[] };
+/** /api/markets: sections (stocks, oil, ...) of quotes keyed by display name, plus SCM alerts. */
+type MarketsData = Partial<MarketsPayload>;
+type Section = 'indices' | 'stocks' | 'oil' | 'commodities' | 'crypto';
 
 /** Subset of the /api/space-weather payload shown in the banner. */
-interface SpaceWeatherSummary {
+export interface SpaceWeatherSummary {
   storm_color?: string;
   kp_index?: number;
   storm_level?: string;
@@ -29,7 +25,7 @@ interface SpaceWeatherSummary {
 
 interface MarketsPanelProps { data: { markets?: MarketsData }; spaceWeather?: SpaceWeatherSummary | null; }
 
-const SECTIONS = [
+const SECTIONS: { key: Section; label: string; icon: typeof Shield }[] = [
   { key: 'indices', label: 'INDICES', icon: LineChart },
   { key: 'stocks', label: 'DEFENSE', icon: Shield },
   { key: 'oil', label: 'ENERGY', icon: Droplets },
@@ -58,7 +54,7 @@ function Ticker({ name, data: d }: { name: string; data: Quote | undefined }) {
 export default function MarketsPanel({ data, spaceWeather }: MarketsPanelProps) {
   const [expanded, setExpanded] = useState(true);
   const [maximized, setMaximized] = useState(false);
-  const [activeSection, setActiveSection] = useState('stocks');
+  const [activeSection, setActiveSection] = useState<Section>('stocks');
   const markets: MarketsData = data.markets || {};
 
   // Ensure portal only renders on client

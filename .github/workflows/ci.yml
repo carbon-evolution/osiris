@@ -63,7 +63,7 @@ jobs:
           cache: npm
       - run: npm ci
       # Fails on errors only; no-explicit-any is a warning while it's ratcheted down.
-      - run: npx eslint .
+      - run: npx eslint . --max-warnings 0
 
   build:
     runs-on: ubuntu-latest

@@ -12,7 +12,7 @@ export const dynamic = 'force-dynamic';
  */
 
 /** Incident emitted to the client (GDELT, ACLED or simulated fallback). */
-interface GdeltEvent {
+export interface GdeltEvent {
   id: string;
   lat: number;
   lng: number;

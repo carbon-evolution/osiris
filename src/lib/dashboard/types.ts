@@ -1,3 +1,11 @@
+import type { NewsItem } from '@/lib/ai-engine';
+import type { Quake } from '@/lib/feeds/earthquakes';
+import type { MarketsPayload } from '@/lib/feeds/markets';
+import type { GdeltEvent } from '@/app/api/gdelt/route';
+
+export type { NewsItem, Quake, GdeltEvent };
+export type { SweepResult as SweepData, SweepDevice } from '@/lib/osint-utils';
+
 type Feature = GeoJSON.Feature;
 
 
@@ -24,16 +32,6 @@ export interface SatelliteRow extends GeoRow {
   groundTrack?: [number, number][];
 }
 
-export interface NewsItem {
-  title?: string;
-  source?: string;
-  link?: string;
-  risk_score?: number;
-  /** [lat, lng] when the story is geolocated. */
-  coords?: [number, number];
-  [field: string]: unknown;
-}
-
 export interface CveNode extends GeoRow {
   summary?: string;
   vendors?: string[];
@@ -45,8 +43,17 @@ export interface MitreNode extends GeoRow {
   technique_descriptions?: string[];
 }
 
+export interface TacticalGroup {
+  id: string;
+  name?: string;
+  country?: string;
+  techniques?: string[];
+}
+
 export interface CyberIntel {
+  mitre_enrichment?: { tactical_groups?: TacticalGroup[] };
   spamhaus_drop?: GeoRow[];
+
   tor_exit_nodes?: GeoRow[];
   cve_nodes?: CveNode[];
   mitre_nodes?: MitreNode[];
@@ -60,11 +67,11 @@ export interface DashboardData {
   private_jets?: GeoRow[];
   military_flights?: GeoRow[];
   satellites?: SatelliteRow[];
-  earthquakes?: GeoRow[];
+  earthquakes?: Quake[];
   fires?: GeoRow[];
   weather_events?: GeoRow[];
   buoys?: GeoRow[];
-  gdelt?: GeoRow[];
+  gdelt?: GdeltEvent[];
   news?: NewsItem[];
   live_feeds?: GeoRow[];
   cameras?: GeoRow[];
@@ -77,6 +84,7 @@ export interface DashboardData {
   malware_threats?: GeoRow[];
   threat_intel?: GeoRow[];
   cyber_intel?: CyberIntel;
+  markets?: MarketsPayload;
   submarine_cables?: Feature[];
   submarine_cables_landing_points?: Feature[];
   ransomware?: Feature[];
@@ -115,28 +123,6 @@ export interface OsirisIntelEntity {
   [field: string]: unknown;
 }
 
-/** One host found by an OSINT IP sweep (/api/osint sweep results). */
-export interface SweepDevice {
-  ip?: string;
-  device_type?: string;
-  device_icon?: string;
-  device_color?: string;
-  risk_level?: string;
-  ports?: unknown;
-  hostnames?: unknown;
-  vulns?: unknown;
-  cpes?: unknown;
-  tags?: unknown;
-  [field: string]: unknown;
-}
-
-export interface SweepData {
-  center: { lat: number; lng: number };
-  devices: SweepDevice[];
-  target_ip?: string;
-  [field: string]: unknown;
-}
-
 /** A geolocated recon finding drawn on the map (page.tsx keeps the last 10). */
 export interface ScanTarget {
   id: string;
@@ -146,4 +132,33 @@ export interface ScanTarget {
   type?: string;
   malicious?: boolean;
   verdict?: string;
+  city?: string;
+  country?: string;
+  isp?: string;
 }
+
+/** Right-click "region dossier": /api/region-dossier plus a point temperature. */
+export interface RegionDossier {
+  coordinates?: { lat: number; lng: number };
+  location?: { display_name?: string };
+  country?: {
+    name?: string;
+    capital?: string;
+    flag?: string;
+    region?: string;
+    subregion?: string;
+    population?: number;
+    area?: number;
+    languages?: string[];
+  };
+  head_of_state?: { name?: string; position?: string };
+  wikipedia?: { extract?: string; thumbnail?: string };
+  temperature?: { tempC?: number; source?: string } | null;
+}
+
+/**
+ * The parsed body of an /api response, exactly as Response.json() types it
+ * (untyped). fetchEndpoint's transforms pick fields out of it into
+ * DashboardData; this names that boundary instead of scattering `any`.
+ */
+export type FeedJson = Awaited<ReturnType<Response['json']>>;

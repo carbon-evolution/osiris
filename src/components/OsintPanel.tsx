@@ -11,7 +11,9 @@ import {
   CheckCircle, XCircle, Clock, ExternalLink, Crosshair,
   Maximize2, Minimize2, Phone, Terminal, ShieldAlert
 } from 'lucide-react';
-import { ipToNumber, numberToIp, calculateSubnetStart, classifyDevice, assessRisk, batchFetch, ShodanInternetDBResponse, SweepDevice } from '@/lib/osint-utils';
+import { ipToNumber, numberToIp, calculateSubnetStart, classifyDevice, assessRisk, batchFetch, ShodanInternetDBResponse, SweepDevice, type SweepResult } from '@/lib/osint-utils';
+import type { LucideIcon } from 'lucide-react';
+import type { FeedJson } from '@/lib/dashboard/types';
 
 // ── Scanner access token (OWASP A01) ──
 // On public deployments /api/scanner answers 401 unless the request carries
@@ -71,23 +73,42 @@ const TABS = [
   { id: 'dnsthreat', label: 'DNS THREAT', icon: Network, placeholder: 'IP or domain', color: '#FFD700' },
 ];
 
+// Item shapes of the OSINT tool responses, as far as this panel reads them.
+// The response bodies themselves vary per tool and stay untyped JSON (FeedJson).
+interface Port { port?: number; name?: string; service?: string; state?: string; version?: string }
+interface Vuln { id?: string; cve?: string; name?: string; type?: string; severity?: string; cvss?: number | string; description?: string; is_exploit?: boolean }
+interface SanctionsHit { matched_value?: string; entries?: { name?: string }[] }
+interface SanctionsMatch { hits: SanctionsHit[]; source?: string; [field: string]: unknown }
+interface Prefix { prefix?: string; asn: { asn?: number | string; name?: string; country_code?: string; description?: string } }
+interface Repo { name?: string; language?: string }
+interface Cert { common_name?: string; name_value?: string; issuer?: string; issuer_name?: string; not_before?: string; not_after?: string }
+interface BlocklistSource { name?: string; status?: string }
+interface OtxPulse { name?: string; description?: string; tags?: string[] }
+interface PassiveDns { hostname?: string; record_type?: string }
+interface UrlhausUrl { url?: string; status?: string; threat?: string; date_added?: string; payload?: { sha256?: string; signature?: string; file_type?: string } }
+interface CidrMatch { cidr?: string; ip?: string; asn?: string | number; org?: string }
+interface Dnsbl { dnsbl?: string; return_code?: string }
+interface CveInfo { loading?: boolean; description?: string; severity?: string; cvss?: number | string; cwe?: string; affected?: { vendor?: string; product?: string }[] }
+/** What a self-locate / scan geolocation hands to the page for the map. */
+interface ScanGeo { lat: number; lng: number; city: string; country: string; isp: string; org: string; as: string; type: string }
+
 export interface ReconFinding { id: string; tool: string; label: string; ip: string; malicious: boolean; verdict: string; lat?: number; lng?: number; ts: number; }
-interface OsintPanelProps { isOpen?: boolean; onClose?: () => void; isMobile?: boolean; theme?: any; setTheme?: any; onSweepVisualize?: (data: any) => void; onScanGeolocate?: (target: string, data: any) => void; onReconFinding?: (finding: ReconFinding) => void; }
+interface OsintPanelProps { isOpen?: boolean; onClose?: () => void; isMobile?: boolean; theme?: 'core' | 'ghost'; setTheme?: (theme: 'core' | 'ghost') => void; onSweepVisualize?: (data: SweepResult) => void; onScanGeolocate?: (target: string, data: ScanGeo) => void; onReconFinding?: (finding: ReconFinding) => void; }
 
 function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconFinding }: OsintPanelProps) {
   const [activeTab, setActiveTab] = useState('scanner');
   const [isFullScreen, setIsFullScreen] = useState(false);
   const [query, setQuery] = useState('');
-  const [results, setResults] = useState<any>(null);
+  const [results, setResults] = useState<FeedJson>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [scanType, setScanType] = useState('quick');
   const [expanded, setExpanded] = useState(true);
   const [history, setHistory] = useState<{tab:string;query:string;time:string}[]>([]);
-  const [sweepResult, setSweepResult] = useState<any>(null);
+  const [sweepResult, setSweepResult] = useState<SweepResult | null>(null);
   const [sweepProgress, setSweepProgress] = useState<{ current: number; total: number } | null>(null);
   const [sweepCidr, setSweepCidr] = useState(24);
-  const [cveCache, setCveCache] = useState<Record<string, any>>({});
+  const [cveCache, setCveCache] = useState<Record<string, CveInfo>>({});
   const [expandedDevice, setExpandedDevice] = useState<string | null>(null);
 
   // Fetch CVE details when a device is expanded in full-screen mode
@@ -211,8 +232,8 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
         });
         setSweepProgress(null);
         setHistory(prev => [{ tab: activeTab, query, time: new Date().toLocaleTimeString() }, ...prev.slice(0, 9)]);
-      } catch (err: any) {
-        setError(err.message);
+      } catch (err) {
+        setError(err instanceof Error ? err.message : String(err));
         setSweepProgress(null);
       } finally {
         setLoading(false);
@@ -284,7 +305,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
               breachList = data.BreachesSummary.site.split(';').filter(Boolean);
            }
            if (data.ExposedData && Array.isArray(data.ExposedData)) {
-              data.ExposedData.forEach((item: any) => {
+              data.ExposedData.forEach((item: { data_classes?: unknown }) => {
                  if (item.data_classes && Array.isArray(item.data_classes)) {
                     item.data_classes.forEach((dc: string) => dataExposed.add(dc));
                  }
@@ -305,7 +326,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
         // Compute a verdict + a geo-locatable IP per tool; geolocate when we can.
         (async () => {
           const tab = activeTab;
-          const pd: any = parsedData;
+          const pd: FeedJson = parsedData;
           let ip = '', verdict = '', malicious = false;
           let lat: number | undefined, lng: number | undefined;
           if (tab === 'phone') { lat = data.lat; lng = data.lng; verdict = data.valid ? (data.region || 'valid') : 'invalid'; }
@@ -331,13 +352,13 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
       }
     } catch { setError('Network error'); }
     finally { setLoading(false); }
-  }, [query, activeTab, scanType, loading, sweepCidr]);
+  }, [query, activeTab, scanType, loading, sweepCidr, onReconFinding]);
 
   const currentTab = TABS.find(t => t.id === activeTab);
 
   // ── Shodan-style structured result renderers ──
 
-  const ResultRow = ({ label, value, color, mono = true }: { label: string; value: any; color?: string; mono?: boolean }) => {
+  const ResultRow = ({ label, value, color, mono = true }: { label: string; value: React.ReactNode; color?: string; mono?: boolean }) => {
     if (value === undefined || value === null || value === '') return null;
     return (
       <div className="flex items-start gap-3 py-1.5 border-b border-[var(--border-secondary)]/20 last:border-0">
@@ -358,7 +379,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
 
   // Surfaces an inline OFAC-SDN hit (used by the WHOIS and IP-intel routes
   // when their cross-check finds a sanctioned registrant / ASN owner).
-  const SanctionsBadge = ({ match }: { match: any }) => {
+  const SanctionsBadge = ({ match }: { match: SanctionsMatch }) => {
     if (!match || !Array.isArray(match.hits) || match.hits.length === 0) return null;
     return (
       <div className="mb-2 px-2 py-2 rounded border border-red-500/40 bg-red-500/15">
@@ -368,17 +389,17 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
             SANCTIONED — {match.source || 'OFAC SDN'}
           </span>
         </div>
-        {match.hits.slice(0, 5).map((h: any, i: number) => (
+        {match.hits.slice(0, 5).map((h, i) => (
           <div key={i} className="text-[9px] font-mono text-red-200 break-all leading-tight">
             <span className="text-[var(--text-muted)]">↳ {h.matched_value}:</span>{' '}
-            {(h.entries || []).slice(0, 2).map((e: any) => e.name).join('; ')}
+            {(h.entries || []).slice(0, 2).map((e) => e.name).join('; ')}
           </div>
         ))}
       </div>
     );
   };
 
-  const SectionHeader = ({ title, icon: Icon, color }: { title: string; icon: any; color: string }) => (
+  const SectionHeader = ({ title, icon: Icon, color }: { title: string; icon: LucideIcon; color: string }) => (
     <div className="flex items-center gap-2 mt-3 mb-1.5 first:mt-0">
       <Icon className="w-3.5 h-3.5" style={{ color }} />
       <span className="text-[10px] font-mono font-bold tracking-widest" style={{ color }}>{title}</span>
@@ -415,9 +436,11 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
             <>
               <SectionHeader title={`OPEN PORTS (${ports.length})`} icon={Wifi} color="#00E676" />
               <div className="space-y-0.5">
-                {ports.map((p: any, i: number) => (
-                  <PortRow key={i} port={p.port || p} state={p.state || 'open'} service={p.service || p.name} version={p.version} />
-                ))}
+                {ports.map((p: Port | number, i: number) => {
+                  // Scanners return either bare port numbers or port objects.
+                  const port: Port = typeof p === 'number' ? { port: p } : p;
+                  return <PortRow key={i} port={port.port ?? 0} state={port.state || 'open'} service={port.service || port.name} version={port.version} />;
+                })}
               </div>
             </>
           )}
@@ -429,8 +452,8 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
     // ── VULN SCAN ──
     if (activeTab === 'vuln') {
       const vulns = r.vulnerabilities || r.vulns || r.cves || [];
-      const exploits = vulns.filter((v: any) => v.is_exploit);
-      const regularVulns = vulns.filter((v: any) => !v.is_exploit);
+      const exploits = vulns.filter((v: Vuln) => v.is_exploit);
+      const regularVulns = vulns.filter((v: Vuln) => !v.is_exploit);
       
       return (
         <div>
@@ -440,7 +463,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           <ResultRow label="Risk Level" value={r.risk_level || r.severity} />
           {Array.isArray(regularVulns) && regularVulns.length > 0 && (
             <div className="mt-2 space-y-1">
-              {regularVulns.slice(0, 20).map((v: any, i: number) => (
+              {regularVulns.slice(0, 20).map((v: Vuln, i: number) => (
                 <div key={i} className="p-2 rounded-lg border border-red-500/20 bg-red-500/5 flex flex-col">
                   <div className="flex items-center justify-between">
                     <span className="text-[10px] font-mono font-bold text-red-400">{v.id || v.cve || v.name}</span>
@@ -457,7 +480,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
             <div className="mt-4">
               <SectionHeader title={`POSSIBLE EXPLOITS (${exploits.length})`} icon={AlertTriangle} color="#FF9500" />
               <div className="mt-2 space-y-1">
-                {exploits.slice(0, 10).map((e: any, i: number) => (
+                {exploits.slice(0, 10).map((e: Vuln, i: number) => (
                   <div key={i} className="p-2 rounded-lg border border-orange-500/30 bg-orange-500/10 flex flex-col">
                     <div className="flex items-center justify-between">
                       <span className="text-[10px] font-mono font-bold text-orange-400">{e.id}</span>
@@ -485,7 +508,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
       // Backend (/api/osint/dns) returns { records: { A:[{data}], MX:[{data}], ... } }.
       // Read that nested shape; each record's value is in `.data`.
       const rec = r.records || {};
-      const vals = (t: string): string[] => (Array.isArray(rec[t]) ? rec[t] : []).map((x: any) => x?.data ?? x).filter(Boolean);
+      const vals = (t: string): string[] => (Array.isArray(rec[t]) ? rec[t] : []).map((x: string | { data?: string }) => (typeof x === 'object' ? x?.data : x)).filter((v): v is string => Boolean(v));
       return (
         <div>
           <SectionHeader title="DNS RECORDS" icon={Server} color="#448AFF" />
@@ -553,7 +576,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           <ResultRow label="Query" value={r.query} color="#1A73E8" />
           {r.type === 'ip' && r.ip && (
             <>
-              {r.ip.prefixes?.map((p: any, i: number) => (
+              {r.ip.prefixes?.map((p: Prefix, i: number) => (
                 <div key={i} className="mt-2 p-2 border border-[#1A73E8]/20 bg-[#1A73E8]/5 rounded">
                   <ResultRow label="ASN" value={`AS${p.asn.asn} - ${p.asn.name}`} color="#1A73E8" />
                   <ResultRow label="Prefix" value={p.prefix} />
@@ -634,7 +657,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           {r.recent_repos?.length > 0 && (
             <div className="mt-2 p-2 border border-[#87CEEB]/20 bg-[#87CEEB]/5 rounded">
               <span className="text-[9px] font-mono text-[#87CEEB] block mb-1">RECENT REPOS</span>
-              {r.recent_repos.map((repo: any, i: number) => (
+              {r.recent_repos.map((repo: Repo, i: number) => (
                 <div key={i} className="flex justify-between text-[9px] font-mono mb-0.5">
                   <span className="text-[#E8EAED]">{repo.name}</span>
                   <span className="text-[var(--text-muted)]">{repo.language || 'Unknown'}</span>
@@ -690,7 +713,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           <SectionHeader title="CERTIFICATE TRANSPARENCY" icon={Lock} color="#C026D3" />
           <ResultRow label="Domain" value={query} color="#C026D3" />
           <ResultRow label="Certificates" value={Array.isArray(certs) ? certs.length : 0} />
-          {Array.isArray(certs) && certs.slice(0, 15).map((c: any, i: number) => (
+          {Array.isArray(certs) && certs.slice(0, 15).map((c: Cert, i: number) => (
             <div key={i} className="mt-1.5 p-2 rounded border border-[var(--border-secondary)]/30 bg-[var(--bg-tertiary)]/30">
               <ResultRow label="Issuer" value={c.issuer_name || c.issuer} />
               <ResultRow label="Common Name" value={c.common_name || c.name_value} />
@@ -779,7 +802,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
             <div className="mt-2">
               <span className="text-[9px] font-mono text-[var(--text-muted)] tracking-wider">BLOCKLIST SOURCES ({r.total_blocklists})</span>
               <div className="flex flex-wrap gap-1 mt-1">
-                {r.blocklist_sources.slice(0, 15).map((bs: any, i: number) => (
+                {r.blocklist_sources.slice(0, 15).map((bs: BlocklistSource, i: number) => (
                   <span key={i} className="text-[8px] font-mono px-1.5 py-0.5 rounded bg-[#1A1A18] border border-[var(--border-secondary)]/30"
                     style={{ color: bs.status === 'malicious' ? '#FF3D3D' : bs.status === 'suspicious' ? '#FF9500' : '#1E293B' }}>
                     {bs.name}
@@ -813,11 +836,11 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
               <SectionHeader title="ALIENVAULT OTX" icon={Radio} color="#9C27B0" />
               <ResultRow label="Reputation Score" value={r.otx.reputation_score} />
               <ResultRow label="Pulses" value={r.otx.pulse_count} />
-              {r.otx.pulses?.map((p: any, i: number) => (
+              {r.otx.pulses?.map((p: OtxPulse, i: number) => (
                 <div key={i} className="mt-1 p-1.5 border border-[#9C27B0]/20 bg-[#9C27B0]/5 rounded">
                   <div className="text-[9px] font-mono font-bold text-[#E8EAED]">{p.name}</div>
                   <div className="text-[8px] font-mono text-[var(--text-muted)]">{p.description}</div>
-                  {p.tags?.length > 0 && (
+                  {p.tags && p.tags.length > 0 && (
                     <div className="flex flex-wrap gap-1 mt-1">
                       {p.tags.map((t: string, ti: number) => (
                         <span key={ti} className="text-[7px] font-mono px-1 py-0.5 rounded bg-[#1A1A18] text-[var(--text-muted)]">{t}</span>
@@ -840,7 +863,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           {r.passive_dns && r.passive_dns.length > 0 && (
             <>
               <SectionHeader title="PASSIVE DNS" icon={Network} color="#00BCD4" />
-              {r.passive_dns.slice(0, 10).map((pd: any, i: number) => (
+              {r.passive_dns.slice(0, 10).map((pd: PassiveDns, i: number) => (
                 <div key={i} className="text-[8px] font-mono py-0.5 border-b border-[var(--border-secondary)]/10 last:border-0">
                   <span className="text-[#E8EAED]">{pd.hostname}</span>
                   <span className="text-[var(--text-muted)]"> ({pd.record_type})</span>
@@ -924,7 +947,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           {r.type === 'host' && urls.length > 0 && (
             <>
               <SectionHeader title={`MALICIOUS URLS (${urls.length})`} icon={Bug} color="#FF3D3D" />
-              {urls.slice(0, 15).map((u: any, i: number) => (
+              {urls.slice(0, 15).map((u: UrlhausUrl, i: number) => (
                 <div key={i} className="py-1.5 border-b border-[var(--border-secondary)]/10 last:border-0">
                   <div className="flex items-start gap-2">
                     <span className="text-[8px] font-mono mt-0.5 flex-shrink-0 px-1 py-0.5 rounded"
@@ -1003,7 +1026,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
               {r.spamhaus.cidr_matches?.length > 0 && (
                 <div className="mt-1 p-1.5 border border-red-500/20 bg-red-500/5 rounded">
                   <span className="text-[8px] font-mono text-red-400">CIDR MATCHES</span>
-                  {r.spamhaus.cidr_matches.map((m: any, i: number) => (
+                  {r.spamhaus.cidr_matches.map((m: CidrMatch, i: number) => (
                     <div key={i} className="text-[8px] font-mono text-[#E8EAED]">{m.ip} &isin; {m.cidr}</div>
                   ))}
                 </div>
@@ -1011,7 +1034,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
               {r.spamhaus.asn_matches?.length > 0 && (
                 <div className="mt-1 p-1.5 border border-red-500/20 bg-red-500/5 rounded">
                   <span className="text-[8px] font-mono text-red-400">ASN MATCHES</span>
-                  {r.spamhaus.asn_matches.map((m: any, i: number) => (
+                  {r.spamhaus.asn_matches.map((m: CidrMatch, i: number) => (
                     <div key={i} className="text-[8px] font-mono text-[#E8EAED]">AS{m.asn} &mdash; {m.org}</div>
                   ))}
                 </div>
@@ -1025,7 +1048,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
               <ResultRow label="Listed on DNSBL" value={r.dnsbl.listed ? 'YES' : 'NO'} color={r.dnsbl.listed ? '#FF3D3D' : '#00E676'} />
               {r.dnsbl.blocklists?.length > 0 && (
                 <div className="space-y-1 mt-1">
-                  {r.dnsbl.blocklists.map((b: any, i: number) => (
+                  {r.dnsbl.blocklists.map((b: Dnsbl, i: number) => (
                     <div key={i} className="flex items-center justify-between px-2 py-1 rounded bg-[#1A1A18] border border-[var(--border-secondary)]/20">
                       <span className="text-[8px] font-mono text-[#E8EAED]">{b.dnsbl}</span>
                       <span className="text-[7px] font-mono text-red-400">listed (rc: {b.return_code})</span>
@@ -1213,14 +1236,14 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
             </div>
             {/* Breakdown Bar */}
             <div className="flex h-2 rounded-full overflow-hidden bg-[#1A1A18] mb-2">
-              {Object.entries(sweepResult.summary.device_breakdown).map(([type, count]: [string, any]) => {
-                const device = sweepResult.devices.find((d: any) => d.device_type === type);
+              {Object.entries(sweepResult.summary.device_breakdown).map(([type, count]) => {
+                const device = sweepResult.devices.find((d) => d.device_type === type);
                 return <div key={type} style={{ width: `${(count / sweepResult.summary.total_responsive) * 100}%`, backgroundColor: device?.device_color || '#666' }} title={`${type}: ${count}`} />;
               })}
             </div>
             <div className="flex flex-wrap gap-x-3 gap-y-1">
-              {Object.entries(sweepResult.summary.device_breakdown).map(([type, count]: [string, any]) => {
-                const device = sweepResult.devices.find((d: any) => d.device_type === type);
+              {Object.entries(sweepResult.summary.device_breakdown).map(([type, count]) => {
+                const device = sweepResult.devices.find((d) => d.device_type === type);
                 return (
                   <div key={type} className="flex items-center gap-1">
                     <div className="w-2 h-2 rounded-full" style={{ backgroundColor: device?.device_color || '#666' }} />
@@ -1242,7 +1265,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           </div>
           {/* Device List */}
           <div className={isFullScreen ? "flex flex-col gap-3 p-4" : "divide-y divide-[#2A2A28]"}>
-            {sweepResult.devices.map((device: any) => {
+            {sweepResult.devices.map((device) => {
               const isExpanded = expandedDevice === device.ip;
               return (
               <div key={device.ip} className={isFullScreen
@@ -1378,7 +1401,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
                                     {info.cwe && <div className="text-[10px] font-mono text-[#6F8092] mt-2">Weakness: {info.cwe}</div>}
                                     {info.affected && info.affected.length > 0 && (
                                       <div className="mt-2 flex flex-wrap gap-1.5">
-                                        {info.affected.map((a: any, i: number) => (
+                                        {info.affected.map((a, i) => (
                                           <span key={i} className="text-[9px] font-mono px-1.5 py-0.5 bg-[#1A1A18] border border-[#2A2A28] rounded text-[#8A8880]">
                                             {a.vendor}/{a.product}
                                           </span>
