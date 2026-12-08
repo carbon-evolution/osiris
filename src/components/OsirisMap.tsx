@@ -450,7 +450,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
 
 
-      // ══ NETWORK INTEL — Live Malware (abuse.ch) — crimson threat ══
+      // ══ NETWORK INTEL — Malware C2 & Attackers (abuse.ch + NetAPI) — crimson threat ══
       map.addLayer({ id: 'malware-glow', type: 'circle', source: 'malware-nodes', paint: {
         'circle-radius': ['interpolate',['linear'],['zoom'], 1,6, 5,12, 10,20],
         'circle-color': '#D32F2F', 'circle-opacity': 0.06, 'circle-blur': 0.5,
@@ -1327,13 +1327,13 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       </div>`);
     });
 
-    // ── Malware Threats (Abuse.ch) ──
+    // ── Malware C2 & Attackers (abuse.ch + NetAPI) ──
     map.on('click', 'malware-dots', e => {
       if (!e.features?.length) return;
       const raw = e.features[0].properties as any;
       const p = escDeep(raw);
       const coords = (e.features[0].geometry as any).coordinates;
-      const tType = (p.threat_type || 'MALWARE').toUpperCase();
+      const tType = String(p.threat_type || 'MALWARE').replace(/_/g, ' ').toUpperCase();
       const statusColor = p.status === 'online' ? '#39FF14' : '#FF1744';
       
       popup(coords, `<div style="${pStyle}border:1px solid rgba(255,23,68,0.4);box-shadow:inset 0 0 12px rgba(255,23,68,0.1);">

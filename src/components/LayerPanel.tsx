@@ -112,7 +112,7 @@ const getLayerGroups = (theme: 'core' | 'ghost'): LayerGroup[] => {
     color: '#D32F2F',
     layers: [
 
-      { key: 'malware', label: 'Live Malware', icon: AlertTriangle, color: '#D32F2F', dataKey: 'malware_threats' },
+      { key: 'malware', label: 'Malware C2 & Attackers', icon: AlertTriangle, color: '#D32F2F', dataKey: 'malware_threats' },
       { key: 'blocklist', label: 'Blocklisted IPs', icon: AlertTriangle, color: '#FF6D00', dataKey: 'threat_intel', countTypes: ['abuseipdb', 'blocklist_de'] },
       { key: 'phishing', label: 'Phishing Sites', icon: Target, color: '#AA00FF', dataKey: 'threat_intel', countTypes: ['phishing'] },
       { key: 'ssl_blacklist', label: 'SSL Blacklist', icon: AlertTriangle, color: '#FF1744', dataKey: 'threat_intel', countTypes: ['ssl_blacklist'] },

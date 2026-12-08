@@ -127,7 +127,7 @@ function buildThreatGraph(clicked: any, data: any) {
 
   // Normalised pool of all threats across the loaded sources.
   const pool: any[] = [
-    ...((data?.malware_threats || []).map((t: any) => ({ ip: t.ip, fam: t.malware || t.threat_type || 'Live Malware', country: t.country }))),
+    ...((data?.malware_threats || []).map((t: any) => ({ ip: t.ip, fam: t.malware || t.threat_type || 'Malware C2 & Attackers', country: t.country }))),
     ...((data?.threat_intel || []).map((t: any) => ({ ip: t.ip, fam: t.malware || t.threat_type || 'Threat Intel', country: t.country }))),
   ].filter((t) => t.ip);
 
@@ -623,7 +623,7 @@ export default function Dashboard() {
     }
 
 
-    // Live Malware (abuse.ch)
+    // Malware C2 & Attackers (abuse.ch + NetAPI)
     if (activeLayers.malware && !layerFetchedRef.current.has('malware')) {
       fetchEndpoint('/api/malware', d => ({ malware_threats: d.threats }));
       layerFetchedRef.current.add('malware');
