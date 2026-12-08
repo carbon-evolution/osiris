@@ -440,9 +440,6 @@ const REGION_FETCHERS: Record<string, () => Promise<CctvCamera[]>> = {
   'lithuania': fetchLithuaniaCameras,
 }
 
-/** Lookup by region name; a Map only ever holds the keys put in it. */
-const FETCHERS = new Map(Object.entries(REGION_FETCHERS));
-
 // Determine which regions to fetch based on viewport bounds
 function getRegionsForBounds(lat: number, lng: number): string[] {
   const regions: string[] = [];
@@ -555,7 +552,10 @@ export async function GET(request: Request) {
     if (region === 'all') {
       regionsToFetch = Object.keys(REGION_FETCHERS);
     } else if (region) {
-      regionsToFetch = region.split(',').filter(r => FETCHERS.has(r)); // Map keys only: an object lookup would also match constructor, toString, __proto__
+      // Pick from the table's own names; the request only selects among them, so a
+      // name like constructor or __proto__ can never reach a call.
+      const requested = new Set(region.split(','));
+      regionsToFetch = Object.keys(REGION_FETCHERS).filter(name => requested.has(name));
     } else if (lat !== 0 || lng !== 0) {
       regionsToFetch = getRegionsForBounds(lat, lng);
     } else {
@@ -564,10 +564,9 @@ export async function GET(request: Request) {
     }
 
     const results = await Promise.allSettled(
-      regionsToFetch.flatMap(r => {
-        const fetcher = FETCHERS.get(r);
-        return fetcher ? [fetcher()] : [];
-      })
+      Object.entries(REGION_FETCHERS)
+        .filter(([name]) => regionsToFetch.includes(name))
+        .map(([, fetchRegion]) => fetchRegion())
 
     );
 
