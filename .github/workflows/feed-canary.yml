@@ -31,7 +31,8 @@ jobs:
           URLHAUS_KEY: ${{ secrets.URLHAUS_KEY }}
         run: |
           set +e
-          node .github/scripts/feed-canary.mjs summary.md
+          # The script prints only the summary table on stdout.
+          node .github/scripts/feed-canary.mjs > summary.md
           echo "exit=$?" >> "$GITHUB_OUTPUT"
           cat summary.md >> "$GITHUB_STEP_SUMMARY"
 
