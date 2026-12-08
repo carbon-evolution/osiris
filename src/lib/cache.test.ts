@@ -1,8 +1,9 @@
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import { cached } from './cache';
 import { getRedis } from './db/redis';
+import { skipRedis } from '../test/services';
 
-describe('cache', () => {
+describe.skipIf(skipRedis)('cache', () => {
   beforeAll(async () => { await getRedis().del('test:cache:k'); });
   afterAll(async () => { await getRedis().del('test:cache:k'); getRedis().disconnect(); });
 
