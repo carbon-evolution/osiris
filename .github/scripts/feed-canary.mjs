@@ -32,7 +32,7 @@ const checks = [
     url: 'https://netapi.com/api2/?method=compromised&dataset_type=ip&min_sensors=3&format=csv',
     async check(res) {
       const lines = (await res.text()).split('\n').filter((l) => l.trim());
-      if (!lines[0]?.startsWith('ip,first_seen,last_seen,')) throw new Error(`unexpected CSV header: ${lines[0]?.slice(0, 60)}`);
+      if (!lines[0]?.startsWith('ip,first_seen,last_seen,')) throw new Error('unexpected CSV header');
       if (lines.length - 1 < 100) throw new Error(`only ${lines.length - 1} rows (expected at least 100)`);
       return `${lines.length - 1} rows`;
     },
@@ -44,7 +44,7 @@ const checks = [
     init: (key) => ({ method: 'POST', headers: { 'Auth-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'get_recent_iocs', limit: 10 }) }),
     async check(res) {
       const data = await res.json();
-      if (data.query_status !== 'ok') throw new Error(`query_status ${data.query_status}`);
+      if (data.query_status !== 'ok') throw new Error('query_status is not ok');
       return `${data.data?.length ?? 0} IOCs`;
     },
   },
@@ -55,7 +55,7 @@ const checks = [
     init: (key) => ({ method: 'POST', headers: { 'Auth-Key': key, 'Content-Type': 'application/x-www-form-urlencoded' }, body: new URLSearchParams({ query: 'get_recent', selector: 'time' }) }),
     async check(res) {
       const data = await res.json();
-      if (data.query_status !== 'ok') throw new Error(`query_status ${data.query_status}`);
+      if (data.query_status !== 'ok') throw new Error('query_status is not ok');
       return `${data.data?.length ?? 0} samples`;
     },
   },
@@ -76,10 +76,14 @@ for (const c of checks) {
 }
 
 const icon = { ok: '✅', down: '❌', skipped: '⏭️' };
+// Details end up in a GitHub issue: keep them to plain text with no markdown
+// or table syntax, whatever an upstream (or its error) sends back.
+const safe = (text) => String(text).replace(/[^\w .,:()/-]/g, ' ').slice(0, 120);
 const summary = [
   '| Source | Status | Detail |',
   '|---|---|---|',
-  ...results.map((r) => `| ${r.name} | ${icon[r.status]} ${r.status} | ${r.detail.replace(/\|/g, '\\|')} |`),
+  ...results.map((r) => `| ${r.name} | ${icon[r.status]} ${r.status} | ${safe(r.detail)} |`),
+
 ].join('\n');
 console.log(summary);
 if (process.argv[2]) writeFileSync(process.argv[2], summary + '\n');
