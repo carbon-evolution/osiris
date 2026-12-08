@@ -8,11 +8,10 @@
  * non-zero when any is down; .github/workflows/feed-canary.yml runs it daily
  * and opens a `feed-down` issue.
  *
- * Usage: node .github/scripts/feed-canary.mjs [summary.md]
+ * Usage: node .github/scripts/feed-canary.mjs > summary.md   (prints only the summary table)
  * The abuse.ch API checks run only when URLHAUS_KEY (or the service-specific
  * key) is set, matching the route, which skips them without a key.
  */
-import { writeFileSync } from 'node:fs';
 
 const UA = { 'User-Agent': 'OSIRIS feed-canary' };
 const abuseKey = (specific) => process.env[specific] || process.env.URLHAUS_KEY;
@@ -86,5 +85,4 @@ const summary = [
 
 ].join('\n');
 console.log(summary);
-if (process.argv[2]) writeFileSync(process.argv[2], summary + '\n');
 process.exit(results.some((r) => r.status === 'down') ? 1 : 0);

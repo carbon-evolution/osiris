@@ -552,7 +552,10 @@ export async function GET(request: Request) {
     if (region === 'all') {
       regionsToFetch = Object.keys(REGION_FETCHERS);
     } else if (region) {
-      regionsToFetch = region.split(',').filter(r => Object.hasOwn(REGION_FETCHERS, r)); // own keys only: `in` also matches constructor, toString, __proto__
+      // Pick from the table's own names; the request only selects among them, so a
+      // name like constructor or __proto__ can never reach a call.
+      const requested = new Set(region.split(','));
+      regionsToFetch = Object.keys(REGION_FETCHERS).filter(name => requested.has(name));
     } else if (lat !== 0 || lng !== 0) {
       regionsToFetch = getRegionsForBounds(lat, lng);
     } else {
@@ -561,7 +564,10 @@ export async function GET(request: Request) {
     }
 
     const results = await Promise.allSettled(
-      regionsToFetch.map(r => REGION_FETCHERS[r]())
+      Object.entries(REGION_FETCHERS)
+        .filter(([name]) => regionsToFetch.includes(name))
+        .map(([, fetchRegion]) => fetchRegion())
+
     );
 
     const allCameras: CctvCamera[] = [];
