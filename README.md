@@ -651,6 +651,56 @@ Contributions are welcome and encouraged. Here's how to help:
 
 ---
 
+## OpenSSF Best Practices
+
+[![OpenSSF Best Practices](https://www.bestpractices.dev/projects/17877/badge)](https://www.bestpractices.dev/projects/17877)
+
+This project **meets the passing level** of the
+[OpenSSF Best Practices Badge](https://www.bestpractices.dev/projects/17877) (awarded 2026-12-09): all passing criteria are answered with evidence
+from this repository. In short: an OSI-approved license, public version control, documented build and tests run
+in CI on every pull request, a test policy, a private vulnerability-reporting process ([SECURITY.md](SECURITY.md)),
+CodeQL static analysis, dependency and secret scanning with no open alerts, and dynamic analysis
+(OWASP ZAP baseline in CI (CSP hardening: #93)).
+
+<details>
+<summary><b>Silver and gold: what they require and where this project stands</b></summary>
+
+The next levels build on passing. Full criteria: [silver](https://www.bestpractices.dev/projects/17877/silver) · [gold](https://www.bestpractices.dev/projects/17877/gold).
+
+**Silver**
+
+| Requirement | Status |
+|---|---|
+| Governance document, code of conduct, roles and responsibilities, access continuity, DCO for contributions | ⬜ To do |
+| Bus factor of 2 or more (more than one person able to carry on the project) | ⬜ To do |
+| Documentation: quick start | ✅ In place |
+| Documentation: architecture | 🟡 Partly |
+| Documentation: roadmap for the next year | ⬜ To do |
+| Documentation: security requirements and an assurance case (threat model and why it holds) | ⬜ To do |
+| Coding standards documented and enforced by tools in CI | ✅ In place |
+| Dependencies listed, monitored (Dependabot) and easy to update | ✅ In place |
+| Private vulnerability reporting; credit for reporters; documented response process | 🟡 Partly |
+| Automated integration tests in CI; tests added for new features | ✅ In place |
+| Statement coverage of 80% or more | ⬜ To do (not measured yet) |
+| Signed releases | ✅ In place |
+| Input validation of untrusted input; hardening (e.g. security headers) | 🟡 Partly |
+
+**Gold**
+
+| Requirement | Status |
+|---|---|
+| Two or more unassociated significant contributors; bus factor of 2 or more | ⬜ To do |
+| Every change reviewed by a second person, with documented review standards | ⬜ To do |
+| Copyright and SPDX license notice in every source file | ⬜ To do |
+| Reproducible builds | ⬜ To do |
+| Statement coverage of 90% and branch coverage of 80% | ⬜ To do |
+| Independent security review in the last 5 years | ⬜ To do |
+| Two-factor authentication required for maintainers | 🟡 Partly |
+| Continuous integration and dynamic analysis with assertions | ✅ In place |
+| Hardened project site (HTTPS, security headers) | ✅ In place (GitHub) |
+
+</details>
+
 ## 📝 License
 
 This project is licensed under the **MIT License** — see the [LICENSE](LICENSE) file for details.
