@@ -21,7 +21,9 @@ export async function GET(request: NextRequest) {
       redirect: 'error',
       headers: {
         'Accept': '*/*',
-        'User-Agent': 'Osiris-Tile-Proxy/1.0',
+        // CARTO's CDN answers 403 to any User-Agent containing "proxy",
+        // which blanks the globe. Keep that word out of this string.
+        'User-Agent': 'Osiris-Basemap/1.0',
       },
       // Using Next.js fetch cache options to heavily cache tiles locally
       next: {

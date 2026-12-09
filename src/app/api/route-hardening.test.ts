@@ -105,6 +105,14 @@ describe('proxy-tiles: stays on cartocdn.com', () => {
     expect(calls[0].init?.redirect).toBe('error');
   });
 
+  it('sends a User-Agent CARTO accepts (no "proxy")', async () => {
+    const { GET } = await import('./proxy-tiles/route');
+    await GET(new NextRequest('http://x/api/proxy-tiles?url=' + encodeURIComponent('https://basemaps.cartocdn.com/gl/voyager-gl-style/style.json')));
+    const ua = (calls[0].init?.headers as Record<string, string>)['User-Agent'];
+    expect(ua).toBeTruthy();
+    expect(ua.toLowerCase()).not.toContain('proxy');
+  });
+
   it('403 for other hosts', async () => {
     const { GET } = await import('./proxy-tiles/route');
     const res = await GET(new NextRequest('http://x/api/proxy-tiles?url=' + encodeURIComponent('https://cartocdn.com.evil.example/x.png')));
