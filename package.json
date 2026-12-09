@@ -55,6 +55,7 @@
     "@types/react": "^19",
     "@types/react-dom": "^19",
     "@types/ws": "^8.18.1",
+    "@vitest/coverage-v8": "^4.1.12",
     "dotenv": "^17.4.2",
     "eslint": "^9",
     "eslint-config-next": "16.4.2",

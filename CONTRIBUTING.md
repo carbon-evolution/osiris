@@ -4,6 +4,12 @@ Thanks for your interest in improving OSIRIS! This is a research/educational
 OSINT aggregator — contributions that add open data sources, fix feeds, or
 improve the map are very welcome.
 
+## Code of conduct and governance
+
+Everyone taking part in this project follows the [Code of Conduct](CODE_OF_CONDUCT.md)
+(Contributor Covenant 2.1). How decisions are made, the maintainer and contributor
+roles, and how to become a maintainer are described in [GOVERNANCE.md](GOVERNANCE.md).
+
 ## Getting set up
 
 ```bash
@@ -66,7 +72,9 @@ npx tsc --noEmit         # type check
 npm run build            # production build
 ```
 
-CI runs these on every pull request together with `npm audit`, CodeQL and an
+CI runs the tests with statement coverage (`npx vitest run --coverage`; the
+summary is printed in the `test` job and its job summary), and runs them on
+every pull request together with `npm audit`, CodeQL and an
 OWASP ZAP baseline scan; a PR is merged only when they all pass.
 
 ## Pull requests

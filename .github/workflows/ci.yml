@@ -50,7 +50,17 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      - run: npx vitest run
+      # Statement coverage (@vitest/coverage-v8), printed in the log and the job
+      # summary on every PR. Reported only; no threshold gate yet.
+      - name: Tests with coverage
+        run: |
+          npx vitest run --coverage | tee vitest-output.txt
+          {
+            echo '### Test coverage'
+            echo '```'
+            sed -n '/Coverage summary/,/^=*$/p' vitest-output.txt | tail -n +2
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
 
   lint:
     runs-on: ubuntu-latest
