@@ -52,8 +52,26 @@ API routes live under `src/app/api/<domain>/`. Add the layer to the registry in
 `src/components/LayerPanel.tsx` (icon + colour), and — if it's a point layer —
 register a marker icon in `src/components/mapMarkers.ts`.
 
+## Tests
+
+Every change in behaviour comes with tests: new data sources, parsers and route
+helpers get a [Vitest](https://vitest.dev) test next to the code (`*.test.ts`),
+and a bug fix adds a test that fails without it. Before opening a PR, run what
+CI runs:
+
+```bash
+npm test                 # vitest run
+npm run lint             # eslint, zero warnings
+npx tsc --noEmit         # type check
+npm run build            # production build
+```
+
+CI runs these on every pull request together with `npm audit`, CodeQL and an
+OWASP ZAP baseline scan; a PR is merged only when they all pass.
+
 ## Pull requests
 
 - Keep PRs focused and describe the data source + its limitations.
+- Include tests for new behaviour (see [Tests](#tests)).
 - Note any geo-restrictions or rate limits for new feeds.
 - By contributing you agree your work is released under the project's MIT License.
