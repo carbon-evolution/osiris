@@ -39,13 +39,12 @@ describe('parseEsc', () => {
 });
 
 describe('jsArg', () => {
-  it('round-trips a hostile value through an onclick attribute without executing it', () => {
+  it('round-trips a hostile value through a data attribute without breaking out', () => {
     const name = `x'}); alert(1); ({'"</button><script>`;
-    const attr = `go(${jsArg({ type: 'cctv', name, lat: 55.6 })})`;
-    expect(attr).not.toMatch(/["'<>]/); // nothing can break out of onclick="..."
-    let received: unknown;
-    new Function('go', decodeAttr(attr))((v: unknown) => { received = v; });
-    expect(received).toEqual({ type: 'cctv', name, lat: 55.6 });
+    const attr = jsArg({ type: 'cctv', name, lat: 55.6 });
+    expect(attr).not.toMatch(/["'<>]/); // nothing can break out of data-osiris-intel="..."
+    // The browser decodes the attribute; the listener JSON-parses it.
+    expect(JSON.parse(decodeAttr(attr))).toEqual({ type: 'cctv', name, lat: 55.6 });
   });
 
   it('encodes undefined as null', () => {

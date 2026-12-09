@@ -28,7 +28,7 @@ export function parseEsc<T>(v: unknown): T {
   return escDeep((typeof v === 'string' ? JSON.parse(v) : v) as T);
 }
 
-/** Encode a value as a JS literal that is safe inside an HTML onclick="" attribute. */
+/** Encode a value as JSON that is safe inside a double-quoted HTML attribute (e.g. data-osiris-intel). */
 export function jsArg(v: unknown): string {
   return escapeHtml(JSON.stringify(v ?? null));
 }

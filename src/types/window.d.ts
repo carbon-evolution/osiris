@@ -1,8 +1,9 @@
 import type { OsirisIntelEntity } from '@/lib/dashboard/types';
 
 /**
- * Globals the map puts on window so the HTML of its popups (inline onclick
- * handlers) can reach React state and map methods.
+ * Globals the map puts on window so its popup buttons (data-osiris-* attributes,
+ * handled by a delegated click listener in OsirisMap) can reach React state and
+ * map methods.
  */
 declare global {
   interface Window {
