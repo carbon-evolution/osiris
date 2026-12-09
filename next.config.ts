@@ -1,31 +1,9 @@
 import type { NextConfig } from "next";
+import { API_CSP } from "./src/lib/csp";
 
-const isDev = process.env.NODE_ENV === 'development';
-
-// Content-Security-Policy. Kept as a list so each directive can be justified.
-// - script-src: 'unsafe-inline' is still needed for the App Router's inline
-//   bootstrap/RSC scripts on the statically prerendered page and for the
-//   onclick handlers in map popup HTML; nonces would force dynamic rendering.
-//   'unsafe-eval' is only needed by Next dev (HMR / React refresh).
-// - img/media/frame/connect allow any https: origin because CCTV snapshots,
-//   HLS streams and embedded players come from many data-driven camera hosts.
-//   Scripts stay same-origin only.
-const csp = [
-  "default-src 'self'",
-  `script-src 'self' 'unsafe-inline'${isDev ? " 'unsafe-eval'" : ''}`,
-  "style-src 'self' 'unsafe-inline' https://fonts.googleapis.com",
-  "font-src 'self' data: https://fonts.gstatic.com",
-  "img-src 'self' data: blob: https:",
-  "media-src 'self' blob: https:",
-  `connect-src 'self' https:${isDev ? ' ws: wss:' : ''}`,
-  "frame-src 'self' https:",
-  "worker-src 'self' blob:",
-  "manifest-src 'self'",
-  "object-src 'none'",
-  "base-uri 'self'",
-  "form-action 'self'",
-  "frame-ancestors 'self'",
-].join('; ');
+// Content-Security-Policy: pages get a per-request nonce policy from
+// src/middleware.ts (built in src/lib/csp.ts); API responses get a deny-all
+// policy below.
 
 // Deny browser features OSIRIS does not use. fullscreen (F-key shortcut and
 // camera players), autoplay and encrypted-media are delegated to embedded
@@ -68,9 +46,12 @@ const nextConfig: NextConfig = {
   async headers() {
     return [
       {
+        source: '/api/:path*',
+        headers: [{ key: 'Content-Security-Policy', value: API_CSP }],
+      },
+      {
         source: '/(.*)',
         headers: [
-          { key: 'Content-Security-Policy', value: csp },
           { key: 'Permissions-Policy', value: permissionsPolicy },
           // Isolate the browsing context from cross-origin popups/openers.
           { key: 'Cross-Origin-Opener-Policy', value: 'same-origin' },

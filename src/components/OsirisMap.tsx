@@ -1054,8 +1054,8 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
             <a href="https://www.radarbox.com/data/flights/${cs}" target="_blank" style="${linkStyle}color:#FF69B4;border:1px solid rgba(255,105,180,0.4);background:rgba(255,105,180,0.1);">📍 RADARBOX</a>
           </div>
           <div style="margin-top:8px;display:flex;gap:6px;">
-            <button onclick="window.openOsirisIntel(${jsArg({ callsign: csRaw, icao24: icaoRaw, model: raw.model || '', registration: raw.registration || '' })})" style="flex:1;padding:6px 12px;background:rgba(26,115,232,0.15);border:1px solid rgba(26,115,232,0.5);color:#1A73E8;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.1em;border-radius:4px;cursor:pointer;">[ INTEL ]</button>
-            <button onclick="window.showFlightTrack(${jsArg(icaoRaw)}, ${jsArg(csRaw)})" style="flex:1;padding:6px 12px;background:rgba(0,230,118,0.15);border:1px solid rgba(0,230,118,0.5);color:#00E676;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.1em;border-radius:4px;cursor:pointer;">[ TRACK ]</button>
+            <button data-osiris-intel="${jsArg({ callsign: csRaw, icao24: icaoRaw, model: raw.model || '', registration: raw.registration || '' })}" style="flex:1;padding:6px 12px;background:rgba(26,115,232,0.15);border:1px solid rgba(26,115,232,0.5);color:#1A73E8;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.1em;border-radius:4px;cursor:pointer;">[ INTEL ]</button>
+            <button data-osiris-track="${jsArg([icaoRaw, csRaw])}" style="flex:1;padding:6px 12px;background:rgba(0,230,118,0.15);border:1px solid rgba(0,230,118,0.5);color:#00E676;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.1em;border-radius:4px;cursor:pointer;">[ TRACK ]</button>
           </div>
         </div>`);
 
@@ -1159,7 +1159,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:10px;background:rgba(60,64,67,0.06);padding:6px;border-radius:4px;">
           ${camMeta}
         </div>
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'cctv', id: String(raw.id), name: raw.name || '', city: raw.city || '', country: raw.country || '', source: raw.source || '', feed_url: raw.feed_url || '', stream_url: raw.stream_url || '', stream_type: raw.stream_type || '', external_url: raw.external_url || '', lat: coords[1], lng: coords[0] })})" style="width:100%;padding:7px 12px;background:linear-gradient(90deg,${dotColor}15 0%,${dotColor}25 100%);border:1px solid ${dotColor}80;color:${dotColor};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;">OPEN FEED</button>
+        <button data-osiris-intel="${jsArg({ type: 'cctv', id: String(raw.id), name: raw.name || '', city: raw.city || '', country: raw.country || '', source: raw.source || '', feed_url: raw.feed_url || '', stream_url: raw.stream_url || '', stream_type: raw.stream_type || '', external_url: raw.external_url || '', lat: coords[1], lng: coords[0] })}" style="width:100%;padding:7px 12px;background:linear-gradient(90deg,${dotColor}15 0%,${dotColor}25 100%);border:1px solid ${dotColor}80;color:${dotColor};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;">OPEN FEED</button>
       </div>`);
       map.flyTo({ center: coords, zoom: Math.max(map.getZoom(), 13), duration: 1000 });
     });
@@ -1364,7 +1364,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         <div style="display:flex;gap:6px;">
           <a href="https://feodotracker.abuse.ch/browse/" target="_blank" style="${linkStyle}flex:1;text-align:center;color:#1E293B;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.05);">THREAT INTEL ↗</a>
         </div>
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'ip', ip: String(raw.ip), threat_type: raw.malware || raw.threat_type || '', status: raw.status || '' })})" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg, rgba(255,23,68,0.1) 0%, rgba(255,23,68,0.2) 100%);border:1px solid rgba(255,23,68,0.6);color:#FF1744;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
+        <button data-osiris-intel="${jsArg({ type: 'ip', ip: String(raw.ip), threat_type: raw.malware || raw.threat_type || '', status: raw.status || '' })}" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg, rgba(255,23,68,0.1) 0%, rgba(255,23,68,0.2) 100%);border:1px solid rgba(255,23,68,0.6);color:#FF1744;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
       </div>`);
     });
 
@@ -1387,7 +1387,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
           <div><span style="color:#6F8092;">STATUS</span><br/><span style="color:#39FF14;">ACTIVE</span></div>
         </div>
         ${p.url ? `<div style="font-size:9px;margin-bottom:8px;word-break:break-all;"><span style="color:#6F8092;">URL</span><br/><span style="color:#1E293B;">${p.url}</span></div>` : ''}
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'ip', ip: String(raw.ip), threat_type: raw.threat_type || '', status: 'active' })})" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg, ${dotColor}15 0%, ${dotColor}25 100%);border:1px solid ${dotColor}80;color:${dotColor};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
+        <button data-osiris-intel="${jsArg({ type: 'ip', ip: String(raw.ip), threat_type: raw.threat_type || '', status: 'active' })}" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg, ${dotColor}15 0%, ${dotColor}25 100%);border:1px solid ${dotColor}80;color:${dotColor};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
       </div>`);
     });
 
@@ -1407,7 +1407,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
           <div><span style="color:#6F8092;">SAMPLE IP</span><br/><span style="color:#39FF14;font-family:monospace;">${p.ip}</span></div>
         </div>
         <div style="font-size:9px;color:#6F8092;">Hostile network block tracked by Spamhaus DROP project</div>
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'ip', ip: String(raw.ip), threat_type: 'bgp_route', status: 'blocked' })})" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg,#FF910015 0%,#FF910025 100%);border:1px solid #FF910080;color:#FF9100;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
+        <button data-osiris-intel="${jsArg({ type: 'ip', ip: String(raw.ip), threat_type: 'bgp_route', status: 'blocked' })}" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg,#FF910015 0%,#FF910025 100%);border:1px solid #FF910080;color:#FF9100;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
       </div>`);
     });
 
@@ -1427,7 +1427,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
           <div><span style="color:#6F8092;">NETWORK</span><br/><span style="color:#39FF14;font-family:monospace;">TOR</span></div>
         </div>
         <div style="font-size:9px;color:#6F8092;">This IP is a known Tor exit relay — traffic originates from the Tor anonymity network</div>
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'ip', ip: String(raw.ip), threat_type: 'tor_exit', status: 'active' })})" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg,#6D28D915 0%,#6D28D925 100%);border:1px solid #6D28D980;color:#6D28D9;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
+        <button data-osiris-intel="${jsArg({ type: 'ip', ip: String(raw.ip), threat_type: 'tor_exit', status: 'active' })}" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg,#6D28D915 0%,#6D28D925 100%);border:1px solid #6D28D980;color:#6D28D9;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
       </div>`);
     });
 
@@ -1448,7 +1448,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
           <div><span style="color:#6F8092;">SEVERITY</span><br/><span style="color:${cveColor};font-weight:bold;">${p.severity}</span></div>
           <div><span style="color:#6F8092;">VENDORS</span><br/><span style="color:#39FF14;">${p.vendors || 'N/A'}</span></div>
         </div>
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'cve', id: String(raw.title), cvss: raw.cvss, severity: String(raw.severity) })})" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg,${cveColor}15 0%,${cveColor}25 100%);border:1px solid ${cveColor}80;color:${cveColor};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
+        <button data-osiris-intel="${jsArg({ type: 'cve', id: String(raw.title), cvss: raw.cvss, severity: String(raw.severity) })}" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg,${cveColor}15 0%,${cveColor}25 100%);border:1px solid ${cveColor}80;color:${cveColor};font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
       </div>`);
     });
 
@@ -1484,7 +1484,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         <div style="font-size:8px;color:#6F8092;text-transform:uppercase;letter-spacing:0.12em;margin-bottom:4px;">TECHNIQUES (${techIds.length})</div>
         ${techRows}
         <div style="border-top:1px solid #00E67620;margin-top:8px;padding-top:6px;">
-          <button onclick="window.openOsirisIntel(${jsArg({ type: 'apt', group: String(raw.name), group_id: String(raw.group_id), country: String(raw.country), techniques: raw.techniques || '' })})" style="width:100%;padding:7px 12px;background:linear-gradient(90deg,#00E67615 0%,#00E67625 100%);border:1px solid #00E67680;color:#00E676;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;">DEEP DIVE ANALYTICS</button>
+          <button data-osiris-intel="${jsArg({ type: 'apt', group: String(raw.name), group_id: String(raw.group_id), country: String(raw.country), techniques: raw.techniques || '' })}" style="width:100%;padding:7px 12px;background:linear-gradient(90deg,#00E67615 0%,#00E67625 100%);border:1px solid #00E67680;color:#00E676;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;">DEEP DIVE ANALYTICS</button>
         </div>
       </div>`);
     });
@@ -1569,7 +1569,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
           <div><span style="color:#6F8092;">TYPE</span><br/><span style="color:#1A73E8;">${(p.type || 'UNKNOWN').toUpperCase()}</span></div>
           <div><span style="color:#6F8092;">COORDS</span><br/><span style="color:#1E293B;">${coords[1].toFixed(3)}°, ${coords[0].toFixed(3)}°</span></div>
         </div>
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'ip', ip: String(raw.id) })})" style="width:100%;margin-top:8px;padding:6px 12px;background:rgba(255,109,0,0.15);border:1px solid rgba(255,109,0,0.5);color:#FF6D00;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.1em;border-radius:4px;cursor:pointer;">[ IP INTEL DEEP DIVE ]</button>
+        <button data-osiris-intel="${jsArg({ type: 'ip', ip: String(raw.id) })}" style="width:100%;margin-top:8px;padding:6px 12px;background:rgba(255,109,0,0.15);border:1px solid rgba(255,109,0,0.5);color:#FF6D00;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.1em;border-radius:4px;cursor:pointer;">[ IP INTEL DEEP DIVE ]</button>
       </div>`);
     });
 
@@ -1594,7 +1594,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         </div>
         <div style="font-size:9px;color:#8A8880;margin-bottom:6px;">Open: ${ports.slice(0, 12).join(', ')}${ports.length > 12 ? ' ...' : ''}</div>
         ${vulns.length > 0 ? `<div style="font-size:9px;color:#FF3D3D;margin-bottom:6px;">⚠ CVEs: ${vulns.slice(0, 5).join(', ')}${vulns.length > 5 ? ` +${vulns.length - 5} more` : ''}</div>` : ''}
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'ip', ip: String(raw.ip) })})" style="width:100%;margin-top:6px;padding:6px 12px;background:rgba(255,109,0,0.15);border:1px solid rgba(255,109,0,0.5);color:#FF6D00;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.1em;border-radius:4px;cursor:pointer;">[ IP INTEL DEEP DIVE ]</button>
+        <button data-osiris-intel="${jsArg({ type: 'ip', ip: String(raw.ip) })}" style="width:100%;margin-top:6px;padding:6px 12px;background:rgba(255,109,0,0.15);border:1px solid rgba(255,109,0,0.5);color:#FF6D00;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.1em;border-radius:4px;cursor:pointer;">[ IP INTEL DEEP DIVE ]</button>
       </div>`);
     });
 
@@ -1822,7 +1822,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         ${p.revenue ? `<div style="font-size:9px;color:#6F8092;margin-bottom:4px;">Revenue: <span style="color:#1A73E8;">$${Number(p.revenue).toLocaleString()}</span></div>` : ''}
         ${p.employees ? `<div style="font-size:9px;color:#6F8092;margin-bottom:4px;">Employees: <span style="color:#1E293B;">${Number(p.employees).toLocaleString()}</span></div>` : ''}
         ${p.website ? `<a href="${safeUrl(raw.website)}" target="_blank" style="${linkStyle}color:#FF1744;border:1px solid rgba(255,23,68,0.4);background:rgba(255,23,68,0.1);">LEAK SITE ↗</a>` : ''}
-        <button onclick="window.openOsirisIntel(${jsArg({ type: 'ip', ip: raw.group_name || '', threat_type: 'ransomware', status: 'active' })})" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg, rgba(255,23,68,0.1) 0%, rgba(255,23,68,0.2) 100%);border:1px solid rgba(255,23,68,0.6);color:#FF1744;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
+        <button data-osiris-intel="${jsArg({ type: 'ip', ip: raw.group_name || '', threat_type: 'ransomware', status: 'active' })}" style="width:100%;margin-top:8px;padding:8px 12px;background:linear-gradient(90deg, rgba(255,23,68,0.1) 0%, rgba(255,23,68,0.2) 100%);border:1px solid rgba(255,23,68,0.6);color:#FF1744;font-family:'JetBrains Mono',monospace;font-size:10px;font-weight:bold;letter-spacing:0.15em;border-radius:4px;cursor:pointer;transition:all 0.2s;">DEEP DIVE ANALYTICS</button>
       </div>`);
     });
 
@@ -1958,7 +1958,30 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       if (src) src.setData(EMPTY_FC);
     };
 
+    // Popup buttons carry their arguments in data-* attributes and are handled
+    // here, so the CSP needs no inline event handlers (issue #93).
+    const onPopupClick = (ev: MouseEvent) => {
+      const el = (ev.target as Element | null)?.closest?.('[data-osiris-intel],[data-osiris-track]');
+      if (!el) return;
+      try {
+        const intel = el.getAttribute('data-osiris-intel');
+        if (intel !== null) {
+          window.openOsirisIntel?.(JSON.parse(intel));
+          return;
+        }
+        const track = el.getAttribute('data-osiris-track');
+        if (track !== null) {
+          const [icao24] = JSON.parse(track) as [string, string];
+          void window.showFlightTrack?.(icao24);
+        }
+      } catch {
+        // A malformed attribute must never break the map.
+      }
+    };
+    document.addEventListener('click', onPopupClick);
+
     return () => {
+      document.removeEventListener('click', onPopupClick);
       map.remove(); mapRef.current = null;
       delete window.showFlightTrack;
       delete window.hideFlightTrack;

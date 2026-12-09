@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest, NextFetchEvent } from 'next/server';
+import { buildCsp, makeNonce } from '@/lib/csp';
 
 // Optional, self-hosted Umami page-view analytics. OFF by default: nothing is
 // sent anywhere unless the operator sets BOTH UMAMI_URL and UMAMI_WEBSITE_ID.
@@ -20,8 +21,23 @@ function umamiEndpoint(): { endpoint: string; websiteId: string } | null {
 }
 
 export function middleware(request: NextRequest, event: NextFetchEvent) {
+  // Per-request CSP nonce (issue #93). Next.js reads the policy from the request
+  // header and puts the nonce on its own inline scripts.
+  const nonce = makeNonce();
+  const csp = buildCsp(nonce, process.env.NODE_ENV === 'development');
+  const requestHeaders = new Headers(request.headers);
+  requestHeaders.set('x-nonce', nonce);
+  requestHeaders.set('Content-Security-Policy', csp);
+  const response = NextResponse.next({ request: { headers: requestHeaders } });
+  response.headers.set('Content-Security-Policy', csp);
+
+  trackPageView(request, event);
+  return response;
+}
+
+function trackPageView(request: NextRequest, event: NextFetchEvent): void {
   const umami = umamiEndpoint();
-  if (!umami) return NextResponse.next();
+  if (!umami) return;
 
   // The client IP is forwarded only as a header so Umami can do its own geo
   // lookup / visitor hashing; it is never put in the event payload.
@@ -59,7 +75,6 @@ export function middleware(request: NextRequest, event: NextFetchEvent) {
     // Analytics must never break page loads.
   }
 
-  return NextResponse.next();
 }
 
 export const config = {

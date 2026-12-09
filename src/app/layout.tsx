@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import ErrorBoundary from '@/components/ErrorBoundary';
 import "./globals.css";
+import { headers } from "next/headers";
 
 const SITE_URL = "https://osirisai.live";
 const SITE_NAME = "OSIRIS";
@@ -174,11 +175,14 @@ const jsonLd = {
   },
 };
 
-export default function RootLayout({
+export default async function RootLayout({
   children,
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // Reading the request headers renders every page per request, so Next.js can
+  // stamp the middleware's CSP nonce on its inline scripts (issue #93).
+  const nonce = (await headers()).get('x-nonce') ?? undefined;
   return (
     <html lang="en" dir="ltr">
       <head>
@@ -192,6 +196,7 @@ export default function RootLayout({
         
         {/* JSON-LD Structured Data */}
         <script
+          nonce={nonce}
           type="application/ld+json"
           dangerouslySetInnerHTML={{ __html: JSON.stringify(jsonLd) }}
         />
