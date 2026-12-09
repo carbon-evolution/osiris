@@ -27,6 +27,12 @@ What to expect:
 
 Supported versions: the latest release and `main`.
 
+## Security assurance case
+
+The threat model (assets, actors, trust boundaries, entry points), the secure design principles applied, how
+common weakness classes are countered, and the known gaps are in **[docs/ASSURANCE.md](docs/ASSURANCE.md)**,
+with links to the code for every claim.
+
 ## Security assessment — OWASP Top 10:2025
 
 *Assessed 2026-10-18 against commit `45da475` (`main`); re-rated the same day at `5a24bcf` after the fixes in #50–#52. Re-assess after major changes; the automated controls below run continuously.*

@@ -649,6 +649,8 @@ Contributions are welcome and encouraged. Here's how to help:
 - **Suggest features** — New data sources, UI improvements, performance optimizations
 - **Improve documentation** — Fix typos, clarify instructions, expand examples
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for setup and the checks CI runs. Everyone taking part follows the [Code of Conduct](CODE_OF_CONDUCT.md); how decisions are made and who maintains the project is in [GOVERNANCE.md](GOVERNANCE.md).
+
 ---
 
 ## OpenSSF Best Practices
@@ -662,6 +664,9 @@ in CI on every pull request, a test policy, a private vulnerability-reporting pr
 CodeQL static analysis, dependency and secret scanning with no open alerts, and dynamic analysis
 (OWASP ZAP baseline in CI (CSP hardening: #93)).
 
+Project documents: [Code of Conduct](CODE_OF_CONDUCT.md) · [Governance](GOVERNANCE.md) ·
+[Security policy](SECURITY.md) · [Security assurance case](docs/ASSURANCE.md) (threat model, design principles, known gaps).
+
 <details>
 <summary><b>Silver and gold: what they require and where this project stands</b></summary>
 
@@ -671,17 +676,18 @@ The next levels build on passing. Full criteria: [silver](https://www.bestpracti
 
 | Requirement | Status |
 |---|---|
-| Governance document, code of conduct, roles and responsibilities, access continuity, DCO for contributions | ⬜ To do |
+| Governance document, code of conduct, roles and responsibilities, access continuity ([GOVERNANCE.md](GOVERNANCE.md), [CODE_OF_CONDUCT.md](CODE_OF_CONDUCT.md)) | ✅ In place |
+| DCO (Developer Certificate of Origin) for contributions | ⬜ To do |
 | Bus factor of 2 or more (more than one person able to carry on the project) | ⬜ To do |
 | Documentation: quick start | ✅ In place |
 | Documentation: architecture | 🟡 Partly |
 | Documentation: roadmap for the next year | ⬜ To do |
-| Documentation: security requirements and an assurance case (threat model and why it holds) | ⬜ To do |
+| Documentation: security requirements and an assurance case (threat model and why it holds): [docs/ASSURANCE.md](docs/ASSURANCE.md) | ✅ In place |
 | Coding standards documented and enforced by tools in CI | ✅ In place |
 | Dependencies listed, monitored (Dependabot) and easy to update | ✅ In place |
 | Private vulnerability reporting; credit for reporters; documented response process | 🟡 Partly |
 | Automated integration tests in CI; tests added for new features | ✅ In place |
-| Statement coverage of 80% or more | ⬜ To do (not measured yet) |
+| Statement coverage of 80% or more (measured in CI on every PR) | ⬜ To do (measured: 8.3%) |
 | Signed releases | ✅ In place |
 | Input validation of untrusted input; hardening (e.g. security headers) | 🟡 Partly |
 
