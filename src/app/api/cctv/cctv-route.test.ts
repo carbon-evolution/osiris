@@ -36,7 +36,7 @@ describe('cctv: viewport -> regions', () => {
 describe('cctv: region fetchers', () => {
   it('maps TfL, WSDOT and Canadian feeds, dropping cameras without coordinates or a feed', async () => {
     stubFetch((url) => {
-      if (url.includes('api.tfl.gov.uk')) {
+      if (new URL(url).hostname === 'api.tfl.gov.uk') {
         return json([
           { id: 'JamCams_00001.01', commonName: 'A1 Holloway', lat: 51.55, lon: -0.12, additionalProperties: [{ key: 'imageUrl', value: 'https://tfl/img.jpg' }] },
           { id: 'JamCams_00002.02', lat: 51.5, lon: -0.1 },
@@ -49,8 +49,8 @@ describe('cctv: region fetchers', () => {
           { CameraID: 2, Title: 'no image', CameraLocation: { Latitude: 47.6, Longitude: -122.3 } },
         ]);
       }
-      if (url.includes('traffic.ottawa.ca')) return json([{ id: 9, number: 'C9', latitude: 45.4, longitude: -75.7, description: 'Queensway' }, { id: 10 }]);
-      if (url.includes('transports.gouv.qc.ca')) {
+      if (new URL(url).hostname === 'traffic.ottawa.ca') return json([{ id: 9, number: 'C9', latitude: 45.4, longitude: -75.7, description: 'Queensway' }, { id: 10 }]);
+      if (new URL(url).hostname === 'ws.mapserver.transports.gouv.qc.ca') {
         return json({ features: [{ geometry: { coordinates: [-73.5, 45.5] }, properties: { IDEcamera: 77, DescriptionLocalisationFr: 'Pont', URL_FLUX_DONNEE: 'https://q511/FenetreVideo.html?id=77' } }] });
       }
       return fail();

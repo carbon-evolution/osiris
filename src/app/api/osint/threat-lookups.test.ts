@@ -28,8 +28,8 @@ describe('osint/dns-threat', () => {
       for (const [k, v] of Object.entries(over)) if (url.includes(k)) return v();
       if (url.endsWith('/drop.txt')) return new Response(DROP);
       if (url.endsWith('/edrop.txt')) return new Response(EDROP);
-      if (url.includes('ip-api.com/json/203.0.113.9')) return json({ as: 'AS64500 Bad Net', org: 'Sanctioned Hosting LLC' });
-      if (url.includes('ip-api.com')) return json({ as: 'AS15169 Google', org: 'Google' });
+      if (new URL(url).hostname === 'ip-api.com' && new URL(url).pathname === '/json/203.0.113.9') return json({ as: 'AS64500 Bad Net', org: 'Sanctioned Hosting LLC' });
+      if (new URL(url).hostname === 'ip-api.com') return json({ as: 'AS15169 Google', org: 'Google' });
       // DNSBL: 203.0.113.9 is listed on zen.spamhaus.org only.
       if (url.includes('name=9.113.0.203.zen.spamhaus.org')) return json({ Answer: [{ type: 1, data: '127.0.0.2' }] });
       if (url.includes('name=good.example')) return json({ Answer: [{ type: 1, data: '8.8.8.8' }, { type: 5, data: 'cname.' }] });

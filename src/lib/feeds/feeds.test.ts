@@ -34,7 +34,7 @@ describe('fetchEarthquakes', () => {
   };
 
   it('merges USGS and EMSC and drops near-duplicates', async () => {
-    stubFetch((url) => Response.json(url.includes('usgs.gov') ? usgs : emsc));
+    stubFetch((url) => Response.json(new URL(url).hostname === 'earthquake.usgs.gov' ? usgs : emsc));
     const r = await fetchEarthquakes();
     expect(r.total).toBe(2);
     expect(r.sources).toBe('USGS + EMSC');
@@ -46,7 +46,7 @@ describe('fetchEarthquakes', () => {
   });
 
   it('serves one source when the other is down', async () => {
-    stubFetch((url) => (url.includes('usgs.gov') ? down() : Response.json(emsc)));
+    stubFetch((url) => (new URL(url).hostname === 'earthquake.usgs.gov' ? down() : Response.json(emsc)));
     const r = await fetchEarthquakes();
     expect(r.sources).toBe('EMSC');
     expect(r.earthquakes.every(q => q.source === 'EMSC')).toBe(true);
