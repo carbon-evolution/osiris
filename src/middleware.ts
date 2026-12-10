@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import type { NextRequest, NextFetchEvent } from 'next/server';
 import { buildCsp, makeNonce } from '@/lib/csp';
+import { clientIp } from '@/lib/client-ip';
 
 // Optional, self-hosted Umami page-view analytics. OFF by default: nothing is
 // sent anywhere unless the operator sets BOTH UMAMI_URL and UMAMI_WEBSITE_ID.
@@ -40,10 +41,11 @@ function trackPageView(request: NextRequest, event: NextFetchEvent): void {
   if (!umami) return;
 
   // The client IP is forwarded only as a header so Umami can do its own geo
-  // lookup / visitor hashing; it is never put in the event payload.
-  const ip = (request.headers.get('cf-connecting-ip') || request.headers.get('x-forwarded-for') || '')
-    .split(',')[0]
-    .trim();
+  // lookup / visitor hashing; it is never put in the event payload. Same trust
+  // rule as rate limiting (TRUST_PROXY_HEADERS): without a declared proxy the
+  // forwarding headers are client-controlled, so no IP is forwarded at all.
+  const resolved = clientIp(request);
+  const ip = resolved === 'unknown' ? '' : resolved;
   const headers: Record<string, string> = {
     'Content-Type': 'application/json',
     'User-Agent': request.headers.get('user-agent') || 'Unknown OSIRIS Client',

@@ -1,5 +1,6 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 /** Fields read from each repo in the GitHub /users/:user/repos response. */
 interface GithubRepo {
@@ -42,7 +43,8 @@ async function _GET(req: Request) {
       recent_repos: Array.isArray(reposData) ? reposData.map((r: GithubRepo) => ({ name: r.name, language: r.language, updated: r.updated_at })) : []
     });
   } catch (error) {
-    return NextResponse.json({ error: 'GitHub lookup failed', detail: error instanceof Error ? error.message : String(error) }, { status: 502 });
+    logRouteError('GitHub lookup', error);
+    return NextResponse.json({ error: 'GitHub lookup failed' }, { status: 502 });
   }
 }
 

@@ -2,6 +2,7 @@ import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 import { search, type Schema } from '@/lib/sanctions';
+import { logRouteError } from '@/lib/errors';
 
 // Standalone OFAC SDN search (free, no key) backed by the OpenSanctions
 // `us_ofac_sdn` mirror. Substring + alias-aware match, schema-filterable.
@@ -58,8 +59,9 @@ async function _GET(req: Request) {
       timestamp: new Date().toISOString(),
     });
   } catch (e) {
+    logRouteError('Sanctions lookup', e);
     return NextResponse.json(
-      { error: 'Sanctions lookup failed', detail: e instanceof Error ? e.message : String(e) },
+      { error: 'Sanctions lookup failed' },
       { status: 502 }
     );
   }

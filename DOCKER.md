@@ -35,11 +35,58 @@ What the compose file does:
 - **`env_file: .env` (`required: false`)** — if a `.env` file exists its
   values are injected into the container; if it's missing, OSIRIS still starts
   with the keyless feeds.
-- **`ports: ${OSIRIS_PORT:-3000}:3000`** — the web UI. The container always
-  listens on 3000; the published **host** port is `OSIRIS_PORT` (default
-  `3000`). Set `OSIRIS_PORT` in `.env` to remap it, e.g. `OSIRIS_PORT=3005`
-  when 3000 is already in use — no need to edit the compose file.
+- **`ports: ${OSIRIS_BIND:-127.0.0.1}:${OSIRIS_PORT:-3000}:3000`** — the web
+  UI, published on the host's **loopback interface only** by default, so
+  <http://localhost:3000> works on the Docker host but other machines can't
+  reach it. The container always listens on 3000; the published host port is
+  `OSIRIS_PORT` (default `3000`). Set `OSIRIS_PORT` in `.env` to remap it, e.g.
+  `OSIRIS_PORT=3005` when 3000 is already in use — no need to edit the compose
+  file. To serve other machines, see
+  [Exposing OSIRIS beyond this host](#exposing-osiris-beyond-this-host).
+- **`osiris-cache`** (nginx tile cache and proxy to the app) is published on
+  `127.0.0.1:8080` (`OSIRIS_PROXY_BIND` / `OSIRIS_PROXY_PORT`), and the
+  **`osiris-intel`** sidecar has no host port at all: the app reaches it on
+  the compose network as `http://osiris-intel:4000`.
 - **`restart: unless-stopped`** — survives reboots.
+
+### Exposing OSIRIS beyond this host
+
+The compose file deliberately publishes nothing on the network: the app and
+nginx speak plain HTTP, and if the app port were reachable directly while
+`TRUST_PROXY_HEADERS` is set, clients could forge their IP and dodge rate
+limits. Pick one of these:
+
+1. **Recommended: a TLS reverse proxy on the host** (Caddy, nginx, Traefik)
+   that forwards to the loopback port. With Caddy, for example:
+
+   ```
+   osiris.example.com {
+       reverse_proxy 127.0.0.1:3000
+   }
+   ```
+
+   Caddy obtains the certificate and appends the client address to
+   `X-Forwarded-For`, so set `TRUST_PROXY_HEADERS=true` in `.env`. If you
+   proxy to the bundled nginx (`127.0.0.1:8080`) instead, that is two proxy
+   hops: set `TRUST_PROXY_HEADERS=2`.
+2. **Trusted LAN only, no TLS** (home lab, CasaOS): set `OSIRIS_BIND=0.0.0.0`
+   (and/or `OSIRIS_PROXY_BIND=0.0.0.0`) in `.env` and run
+   `docker compose up -d` again. Leave `TRUST_PROXY_HEADERS` unset in this
+   mode. Don't do this on a host with a public IP.
+
+*Upgrading from an earlier compose file:* ports used to be published on all
+interfaces (`0.0.0.0:3000`, `:8080`, `:4000`). If you opened OSIRIS from
+another machine, choose option 1 or 2 above. If you ran `npm run dev` on the
+host against the containerised intel sidecar, publish it on loopback with an
+override file:
+
+```yaml
+# docker-compose.override.yml (picked up automatically by `docker compose up`)
+services:
+  osiris-intel:
+    ports:
+      - "127.0.0.1:4000:4000"
+```
 
 Common commands:
 
@@ -58,7 +105,7 @@ Registry, so you can run OSIRIS without building anything:
 ```bash
 docker pull ghcr.io/carbon-evolution/osiris:latest      # or a pinned tag, e.g. :0.2.0
 docker run -d --name osiris \
-  -p 3005:3000 --env-file .env --restart unless-stopped \
+  -p 127.0.0.1:3005:3000 --env-file .env --restart unless-stopped \
   ghcr.io/carbon-evolution/osiris:latest
 ```
 
@@ -91,8 +138,11 @@ files carry their own signatures and provenance — see
 
 ```bash
 docker build -t osiris:latest .
-docker run -d --name osiris -p 3000:3000 --env-file .env --restart unless-stopped osiris:latest
+docker run -d --name osiris -p 127.0.0.1:3000:3000 --env-file .env --restart unless-stopped osiris:latest
 ```
+
+(`-p 3000:3000` without an address would publish on every interface; see
+[Exposing OSIRIS beyond this host](#exposing-osiris-beyond-this-host).)
 
 ### Image details
 
@@ -117,7 +167,11 @@ reads.
    contents of `docker-compose.yml`.
    *(or simply run `docker compose up -d` from the cloned directory).*
 3. OSIRIS appears on the dashboard with its icon, reachable on host port
-   `3000` (or whatever `OSIRIS_PORT` you set in `.env`).
+   `3000` (or whatever `OSIRIS_PORT` you set in `.env`). The compose file
+   binds that port to `127.0.0.1` by default, so to open it from other
+   devices on your LAN set `OSIRIS_BIND=0.0.0.0` (in `.env`, or as an
+   environment variable in CasaOS's app settings) — see
+   [Exposing OSIRIS beyond this host](#exposing-osiris-beyond-this-host).
 
 The app icon is the gold Eye-of-Horus mark in
 `public/casaos-icon.png` (512×512 PNG), referenced by the `icon:` URL in the
@@ -186,6 +240,8 @@ them only if you extend the relevant route or hit rate limits.
 |----------|---------|---------|
 | `OSIRIS_TELEGRAM_CHANNELS` | Comma-separated list of public Telegram channel usernames (no `@`) to scrape for the **Telegram OSINT** map layer. Overrides the curated default set. | `osintdefender,insiderpaper,aljazeeraenglish,nexta_live,war_monitor` |
 | `OSIRIS_PORT` | Host port the compose file publishes (container itself always listens on 3000). | `3000` |
+| `OSIRIS_BIND` | Host address the app port is published on. `0.0.0.0` publishes on every interface (trusted LAN only). | `127.0.0.1` |
+| `OSIRIS_PROXY_PORT` / `OSIRIS_PROXY_BIND` | Host port / address for the bundled nginx (`osiris-cache`). | `8080` / `127.0.0.1` |
 
 ### Keyless sources (no configuration needed)
 

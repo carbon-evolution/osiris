@@ -66,8 +66,27 @@ function ipv4InBlocked(ip: string): boolean {
   return false;
 }
 
+/**
+ * RFC 5952 compressed, lower-case form of an IPv6 literal, via the WHATWG URL
+ * parser (available in Node and Edge). The range check below matches string
+ * prefixes, so `0:0:0:0:0:0:0:1`, `0000::1` or `0:0:0:0:0:ffff:127.0.0.1`
+ * must become `::1` / `::ffff:7f00:1` first (issue #99). Returns null for
+ * anything that is not a valid IPv6 literal.
+ */
+export function canonicalIPv6(ip: string): string | null {
+  const bare = ip.replace(/^\[/, '').replace(/\]$/, '');
+  if (!bare.includes(':') || !/^[0-9a-fA-F:.]+$/.test(bare)) return null;
+  try {
+    return new URL(`http://[${bare}]/`).hostname.slice(1, -1);
+  } catch {
+    return null;
+  }
+}
+
 function ipv6InBlocked(ip: string): boolean {
-  const lower = ip.toLowerCase().replace(/^\[/, '').replace(/\]$/, '');
+  // Unparsable input is treated as blocked (fail closed).
+  const lower = canonicalIPv6(ip);
+  if (lower === null) return true;
   // Exact-match singletons first
   if (lower === '::' || lower === '::1') return true;
   for (const prefix of IPV6_BLOCK_PREFIXES) {
@@ -147,8 +166,10 @@ export async function validateHost(host: string): Promise<ValidationResult> {
     return { ok: true, resolved: [canonical] };
   }
   if (ipFamily === 6) {
-    if (ipv6InBlocked(bracketed)) return { ok: false, reason: 'IPv6 in reserved range' };
-    return { ok: true, resolved: [bracketed] };
+    const canonical = canonicalIPv6(bracketed);
+    if (canonical === null) return { ok: false, reason: 'invalid IPv6 literal' };
+    if (ipv6InBlocked(canonical)) return { ok: false, reason: 'IPv6 in reserved range' };
+    return { ok: true, resolved: [canonical] };
   }
 
   // Hostname — basic syntax check then resolve and re-check
@@ -159,17 +180,20 @@ export async function validateHost(host: string): Promise<ValidationResult> {
   let answers: Array<{ address: string; family: number }> = [];
   try {
     answers = await lookup(trimmed, { all: true });
-  } catch (err) {
-    return { ok: false, reason: `DNS lookup failed: ${(err as Error).message}` };
+  } catch {
+    // The resolver's error text (and below, the reserved address a name maps
+    // to) is not echoed: callers may return `reason` to the client, and it
+    // would reveal what this server's resolver says about internal names.
+    return { ok: false, reason: 'DNS lookup failed' };
   }
   if (answers.length === 0) {
     return { ok: false, reason: 'hostname has no A/AAAA records' };
   }
   for (const a of answers) {
     if (a.family === 4) {
-      if (ipv4InBlocked(a.address)) return { ok: false, reason: `hostname resolves to reserved IPv4 ${a.address}` };
+      if (ipv4InBlocked(a.address)) return { ok: false, reason: 'hostname resolves to a reserved IPv4 address' };
     } else if (a.family === 6) {
-      if (ipv6InBlocked(a.address)) return { ok: false, reason: `hostname resolves to reserved IPv6 ${a.address}` };
+      if (ipv6InBlocked(a.address)) return { ok: false, reason: 'hostname resolves to a reserved IPv6 address' };
     }
   }
   return { ok: true, resolved: answers.map(a => a.address) };

@@ -1,5 +1,6 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -33,7 +34,8 @@ async function _GET(req: Request) {
       prefix: cleanMac.replace(/[:-]/g, '').slice(0, 6),
     });
   } catch (error) {
-    return NextResponse.json({ error: 'MAC lookup failed', detail: error instanceof Error ? error.message : String(error) }, { status: 502 });
+    logRouteError('MAC lookup', error);
+    return NextResponse.json({ error: 'MAC lookup failed' }, { status: 502 });
   }
 }
 

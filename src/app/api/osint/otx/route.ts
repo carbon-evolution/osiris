@@ -1,5 +1,6 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextRequest, NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -214,9 +215,9 @@ async function _GET(req: NextRequest) {
       timestamp: new Date().toISOString(),
     });
   } catch (e) {
-    console.warn('[OSIRIS] OTX error:', e instanceof Error ? e.message : e);
+    logRouteError('OTX lookup', e);
     return NextResponse.json(
-      { error: 'OTX lookup failed', api_key_configured: !!API_KEY, details: e instanceof Error ? e.message : 'unknown' },
+      { error: 'OTX lookup failed', api_key_configured: !!API_KEY },
       { status: 502 }
     );
   }

@@ -1,5 +1,6 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 /** An XposedOrNot ExposedData entry; data_classes is checked with Array.isArray before use. */
 interface XonExposedItem {
@@ -52,7 +53,8 @@ async function _GET(req: Request) {
       data_exposed: Array.from(dataExposed).sort()
     });
   } catch (error) {
-    return NextResponse.json({ error: 'Leak lookup failed', detail: error instanceof Error ? error.message : String(error) }, { status: 500 });
+    logRouteError('Leak lookup', error);
+    return NextResponse.json({ error: 'Leak lookup failed' }, { status: 500 });
   }
 }
 

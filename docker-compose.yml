@@ -9,9 +9,16 @@ services:
       context: .
       dockerfile: Dockerfile
     container_name: osiris
+    # Published on the host's loopback interface only (127.0.0.1:3000 by
+    # default), so the app is not reachable from the network directly. That
+    # matters behind a proxy: with TRUST_PROXY_HEADERS set, a client that can
+    # reach this port directly could forge X-Forwarded-For. To serve other
+    # machines, put a TLS reverse proxy in front (DOCKER.md, "Exposing OSIRIS
+    # beyond this host"); to deliberately publish on every interface instead
+    # (trusted LAN, CasaOS), set OSIRIS_BIND=0.0.0.0 in .env.
     # Host port is configurable via OSIRIS_PORT in .env (defaults to 3000).
     ports:
-      - "${OSIRIS_PORT:-3000}:3000"
+      - "${OSIRIS_BIND:-127.0.0.1}:${OSIRIS_PORT:-3000}:3000"
     # Optional API keys / scanner backend — copy .env.template to .env and
     # fill in what you need. Missing file is ignored (keyless feeds still work).
     env_file:
@@ -29,10 +36,14 @@ services:
       - default
 
   osiris-cache:
-    image: nginx:alpine
+    # Pinned by digest (Dependabot's docker-compose updates keep it current).
+    image: nginx:alpine@sha256:15306c4d74667b1bc983f3683fd35331b2eceb1325c860df6905b568b3a0ebbb
     container_name: osiris-cache
+    # Tile cache + plain-HTTP proxy to the app. Loopback only by default, like
+    # the app; it does not terminate TLS, so expose it to the network only
+    # behind a TLS proxy or deliberately with OSIRIS_PROXY_BIND=0.0.0.0.
     ports:
-      - "8080:8080"
+      - "${OSIRIS_PROXY_BIND:-127.0.0.1}:${OSIRIS_PROXY_PORT:-8080}:8080"
     volumes:
       - ./nginx/nginx.conf:/etc/nginx/nginx.conf:ro
       - nginx-cache:/var/cache/nginx
@@ -47,8 +58,12 @@ services:
       context: ./intel
       dockerfile: Dockerfile
     container_name: osiris-intel
-    ports:
-      - "4000:4000"
+    # No host port: the app reaches it on the compose network as
+    # http://osiris-intel:4000 (INTEL_URL default in production). For
+    # `npm run dev` on the host, publish it on loopback with an override file
+    # (DOCKER.md) rather than here.
+    expose:
+      - "4000"
     restart: unless-stopped
     networks:
       - default

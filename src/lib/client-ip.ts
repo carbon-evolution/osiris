@@ -1,4 +1,19 @@
-import { isIP } from 'node:net';
+// No Node built-ins here: src/middleware.ts (Edge runtime) uses this module too.
+
+const IPV4 = /^(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)(\.(25[0-5]|2[0-4]\d|1\d\d|[1-9]?\d)){3}$/;
+
+/** True for a canonical dotted-quad IPv4 or a valid IPv6 literal (no zone ID). */
+export function isIpLiteral(ip: string): boolean {
+  if (IPV4.test(ip)) return true;
+  if (!ip.includes(':') || !/^[0-9a-fA-F:.]+$/.test(ip)) return false;
+  // The WHATWG URL parser implements the full RFC 4291 IPv6 grammar.
+  try {
+    new URL(`http://[${ip}]/`);
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 /**
  * Client IP for rate limiting and audit logging.
@@ -41,7 +56,7 @@ function normalise(value: string | null | undefined): string | null {
   const bracketed = ip.match(/^\[([^\]]+)\](?::\d+)?$/);
   if (bracketed) ip = bracketed[1];
   else if (/^\d{1,3}(\.\d{1,3}){3}:\d+$/.test(ip)) ip = ip.slice(0, ip.lastIndexOf(':'));
-  return isIP(ip) ? ip : null;
+  return isIpLiteral(ip) ? ip : null;
 }
 
 export function clientIp(req: Request): string {

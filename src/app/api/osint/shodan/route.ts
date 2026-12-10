@@ -1,6 +1,7 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { guardRequest } from '@/lib/guard';
+import { logRouteError } from '@/lib/errors';
 
 async function _GET(req: Request) {
   const blocked = await guardRequest(req, 'osint/shodan');
@@ -38,7 +39,8 @@ async function _GET(req: Request) {
     const data = await res.json();
     return NextResponse.json(data);
   } catch (error) {
-    return NextResponse.json({ error: 'Shodan lookup failed', detail: error instanceof Error ? error.message : String(error) }, { status: 502 });
+    logRouteError('Shodan lookup', error);
+    return NextResponse.json({ error: 'Shodan lookup failed' }, { status: 502 });
   }
 }
 

@@ -22,3 +22,11 @@ updates:
     groups:
       docker:
         patterns: ["*"]
+  # Images referenced from the root compose file (the nginx tile cache).
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      docker-compose:
+        patterns: ["*"]

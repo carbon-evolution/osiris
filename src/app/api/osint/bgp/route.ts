@@ -1,6 +1,7 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
+import { logRouteError } from '@/lib/errors';
 
 // BGP/ASN lookup via RIPEstat (free, no key). Replaces bgpview.io, which is dead.
 const RIPE = 'https://stat.ripe.net/data';
@@ -113,7 +114,8 @@ async function _GET(req: Request) {
 
     return NextResponse.json(results);
   } catch (e) {
-    return NextResponse.json({ error: 'BGP lookup failed', detail: e instanceof Error ? e.message : String(e) }, { status: 500 });
+    logRouteError('BGP lookup', e);
+    return NextResponse.json({ error: 'BGP lookup failed' }, { status: 500 });
   }
 }
 
