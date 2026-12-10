@@ -687,7 +687,7 @@ The next levels build on passing. Full criteria: [silver](https://www.bestpracti
 | Dependencies listed, monitored (Dependabot) and easy to update | ✅ In place |
 | Private vulnerability reporting; credit for reporters; documented response process | 🟡 Partly |
 | Automated integration tests in CI; tests added for new features | ✅ In place |
-| Statement coverage of 80% or more (measured in CI on every PR) | ⬜ To do (measured: 8.3%) |
+| Statement coverage of 80% or more (measured in CI on every PR) | ⬜ To do (measured: 30.5% statements, 32.1% lines; CI fails below the 29%/30% floor) |
 | Signed releases | ✅ In place |
 | Input validation of untrusted input; hardening (e.g. security headers) | 🟡 Partly |
 

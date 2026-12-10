@@ -146,7 +146,7 @@ if coverage drops below the floor, so it can only ratchet up.
 |---|---|---|
 | `main` before #97 (2026-12-09) | 8.32% | 8.99% |
 | after #100 (#97, #99) | 12.98% | 13.86% |
-| after #98 | COV_STMT | COV_LINES |
+| after #98 (#104) | 30.54% | 32.08% |
 
 Tests stub `fetch`, DNS, Redis and Postgres, so they run without network access; the security tests assert
 the attack is refused *and* that no upstream request was made.
