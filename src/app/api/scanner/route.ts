@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { validateHost, isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 import { checkScannerAccess } from '@/lib/scanner-access';
+import { logRouteError } from '@/lib/errors';
 
 /**
  * OSIRIS — Scanner Proxy (Hardened)
@@ -101,9 +102,9 @@ export async function GET(req: Request) {
     const data = await res.json();
     return NextResponse.json(data, { status: res.status });
   } catch (e) {
+    logRouteError('Scanner request', e);
     return NextResponse.json({
       error: 'Scanner unreachable',
-      detail: e instanceof Error ? e.message : String(e),
     }, { status: 502 });
   }
 }

@@ -2,6 +2,7 @@ import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 import { search, type Schema } from '@/lib/sanctions';
+import { logRouteError } from '@/lib/errors';
 
 // Standalone OFAC SDN search (free, no key) backed by the OpenSanctions
 // `us_ofac_sdn` mirror. Substring + alias-aware match, schema-filterable.
@@ -19,7 +20,9 @@ async function _GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const query = (searchParams.get('query') || '').trim();
   const schemaParam = searchParams.get('schema');
-  const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '25', 10), 1), 100);
+  const parsedLimit = parseInt(searchParams.get('limit') || '25', 10);
+  // A non-numeric limit used to become NaN and silently return no matches.
+  const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 25;
 
   if (!query) {
     return NextResponse.json({ error: 'Missing query parameter' }, { status: 400 });
@@ -58,8 +61,9 @@ async function _GET(req: Request) {
       timestamp: new Date().toISOString(),
     });
   } catch (e) {
+    logRouteError('Sanctions lookup', e);
     return NextResponse.json(
-      { error: 'Sanctions lookup failed', detail: e instanceof Error ? e.message : String(e) },
+      { error: 'Sanctions lookup failed' },
       { status: 502 }
     );
   }

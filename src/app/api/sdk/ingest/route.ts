@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 /**
  * ╔══════════════════════════════════════════════════════════════════╗
@@ -127,10 +128,11 @@ export async function POST(request: NextRequest) {
       timestamp: new Date().toISOString(),
     });
   } catch (e) {
+    logRouteError('SDK ingest', e);
     return NextResponse.json({
       accepted: 0,
       rejected: 0,
-      errors: [`Server error: ${e instanceof Error ? e.message : 'Unknown'}`],
+      errors: ['Server error'],
       timestamp: new Date().toISOString(),
     }, { status: 500 });
   }

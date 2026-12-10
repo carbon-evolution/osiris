@@ -2,6 +2,7 @@ import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 import { matchExact, type SanctionEntry } from '@/lib/sanctions';
+import { logRouteError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -310,11 +311,10 @@ async function _GET(req: Request) {
 
     return NextResponse.json(result);
   } catch (e) {
-    console.warn('[OSIRIS] DNS threat check error:', e instanceof Error ? e.message : e);
+    logRouteError('DNS threat check', e);
     return NextResponse.json({
       source: 'DNS Threat Check',
       error: 'DNS threat check failed',
-      details: e instanceof Error ? e.message : 'unknown',
       timestamp: new Date().toISOString(),
     }, { status: 500 });
   }

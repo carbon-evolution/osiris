@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -39,7 +40,7 @@ export async function GET(request: NextRequest) {
       },
     });
   } catch (error) {
-    const detail = error instanceof Error ? error.message : String(error);
-    return NextResponse.json({ error: 'camera unavailable', detail }, { status: 504 });
+    logRouteError('cctv/denmark-official', error);
+    return NextResponse.json({ error: 'camera unavailable' }, { status: 504 });
   }
 }

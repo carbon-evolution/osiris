@@ -81,9 +81,10 @@ describe('analytics middleware', () => {
   it('sends a single page view to the configured endpoint and website id', async () => {
     vi.stubEnv('UMAMI_URL', 'http://umami.internal:3000/');
     vi.stubEnv('UMAMI_WEBSITE_ID', 'site-123');
+    vi.stubEnv('TRUST_PROXY_HEADERS', 'true');
     const { event, pending } = fakeEvent();
     const res = middleware(
-      request('/dashboard', { 'x-forwarded-for': '203.0.113.7, 10.0.0.1', referer: 'https://ref.example/' }),
+      request('/dashboard', { 'x-forwarded-for': '6.6.6.6, 203.0.113.7', referer: 'https://ref.example/' }),
       event,
     );
     await Promise.all(pending);
@@ -106,10 +107,22 @@ describe('analytics middleware', () => {
     expect(body.payload).not.toHaveProperty('data');
     expect(JSON.stringify(body)).not.toContain('203.0.113.7');
 
-    // Client IP is only forwarded as a header, for Umami's own geo lookup.
+    // Client IP is only forwarded as a header, for Umami's own geo lookup, and
+    // it is the proxy-appended (rightmost) entry, not the client-supplied one.
     const headers = new Headers(call[1]?.headers);
     expect(headers.get('x-forwarded-for')).toBe('203.0.113.7');
     expect(headers.get('user-agent')).toBe('vitest-agent');
+  });
+
+  it('forwards no client IP unless TRUST_PROXY_HEADERS declares a proxy', async () => {
+    vi.stubEnv('UMAMI_URL', 'http://umami.internal:3000');
+    vi.stubEnv('UMAMI_WEBSITE_ID', 'site-123');
+    const { event, pending } = fakeEvent();
+    middleware(request('/', { 'x-forwarded-for': '6.6.6.6', 'cf-connecting-ip': '8.8.8.8' }), event);
+    await Promise.all(pending);
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    const headers = new Headers(fetchMock.mock.calls[0][1]?.headers);
+    expect(headers.get('x-forwarded-for')).toBeNull();
   });
 
   it('never sends the visitor-IP "Network Log" event', async () => {

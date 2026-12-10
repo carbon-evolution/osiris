@@ -1,5 +1,7 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
+import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 
 /** An XposedOrNot ExposedData entry; data_classes is checked with Array.isArray before use. */
 interface XonExposedItem {
@@ -11,10 +13,18 @@ async function _GET(req: Request) {
   const email = searchParams.get('email');
 
   if (!email) return NextResponse.json({ error: 'Missing email parameter' }, { status: 400 });
+  // RFC 5321 caps an address at 254 characters; one @, no whitespace.
+  if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return NextResponse.json({ error: 'Invalid email address' }, { status: 400 });
+  }
+  if (isRateLimited(getClientIp(req), 10, 60_000)) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
 
   try {
     // We will call the breach-analytics endpoint to get deep details on what exactly was leaked.
     const res = await fetch(`https://api.xposedornot.com/v1/breach-analytics?email=${encodeURIComponent(email)}`, {
+      signal: AbortSignal.timeout(10000),
       headers: { 
         'Accept': 'application/json',
         'User-Agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36 OSIRIS/1.0'
@@ -52,7 +62,8 @@ async function _GET(req: Request) {
       data_exposed: Array.from(dataExposed).sort()
     });
   } catch (error) {
-    return NextResponse.json({ error: 'Leak lookup failed', detail: error instanceof Error ? error.message : String(error) }, { status: 500 });
+    logRouteError('Leak lookup', error);
+    return NextResponse.json({ error: 'Leak lookup failed' }, { status: 500 });
   }
 }
 

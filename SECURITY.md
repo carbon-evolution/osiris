@@ -63,13 +63,15 @@ with links to the code for every claim.
 - ✅ Server-to-server calls no longer trust the client: `stats` uses a fixed internal origin instead of the `Host` header (#32, #41); `/api/github-webhook` is disabled unless a secret and target are configured and always verifies the HMAC signature (#44).
 - ✅ **The recon scanner proxy is closed by default** (#51): production builds refuse scans unless the operator sets `SCANNER_ACCESS_TOKEN` (sent as `X-Scanner-Token`, compared with `timingSafeEqual`; the recon panel prompts once and keeps it in `sessionStorage`) or explicitly opts in with `SCANNER_ALLOW_ANONYMOUS=true`. Zero-config access is limited to the local dev server on loopback, with cross-site and forwarded requests refused. SSRF validation and the scan-type allowlist still apply; the allowlist now checks own keys only.
 - ✅ **Client IPs are only taken from forwarding headers when `TRUST_PROXY_HEADERS` is set** (#51), using the entry the trusted proxy appends rather than the client-supplied one, so rate limits can't be bypassed by forging `X-Forwarded-For`.
-- ⚠️ Without `TRUST_PROXY_HEADERS`, all visitors share one rate-limit bucket per endpoint (safe, but strict). Deployments behind nginx should enable it — and must then not expose the app port directly.
+- ⚠️ Without `TRUST_PROXY_HEADERS`, all visitors share one rate-limit bucket per endpoint (safe, but strict). Deployments behind nginx should enable it — and must then not expose the app port directly. Since #97 the compose files publish every port on `127.0.0.1` only, so that is the default; see DOCKER.md → *Exposing OSIRIS beyond this host*.
+- ✅ **The Redis rate limiter no longer fails open** (#97): with Redis down or slow it falls back to a bounded per-instance in-memory limit at half the normal rate, and logs the degraded state once.
 
 ### A02 — Security Misconfiguration · 🟠 Medium (improved)
 ZAP baseline on `main` after #52: **0 High, 3 Medium, 1 Low, 4 Informational** alert types, 62 passive rules passed (initially 0 / 5 / 5 / 5, 60 passed).
 - ✅ **Hardening headers** (#52): `Permissions-Policy` (unused device APIs denied), `Cross-Origin-Opener-Policy: same-origin`, `Cross-Origin-Resource-Policy: same-origin`; `X-Powered-By` removed.
 - ✅ **CSP tightened** (#52): explicit directives with `default-src 'self'`, scripts from `'self'` only, **no `'unsafe-eval'` in production**, `object-src 'none'`, `base-uri`, `form-action` and `frame-ancestors` set; verified in a browser with 0 CSP violations.
 - ⚠️ **Remaining ZAP Medium:** `script-src 'unsafe-inline'` (Next.js inline bootstrap scripts and inline `onclick` handlers in map popup HTML), `style-src 'unsafe-inline'` (React inline styles), and wildcard `https:` for images, media, frames and API connections (hundreds of data-driven camera and feed hosts). Accepted Low: no `Cross-Origin-Embedder-Policy`, which would block third-party camera media and embeds.
+- ✅ **Loopback-only ports** (#97): Docker Compose binds the app and nginx to `127.0.0.1` (opt in with `OSIRIS_BIND` / `OSIRIS_PROXY_BIND`), gives the intel sidecar no host port, and keeps Postgres, Redis (no auth), OpenSearch (security plugin off) and Neo4j off the network; nginx is pinned by digest. A unit test enforces the binding.
 - ✅ HSTS and `X-Frame-Options: SAMEORIGIN` are set; the unused Next.js image optimizer (open fetch proxy) is disabled (#24); the Docker image runs as a non-root user with a writable cache directory (#27); the production build type-checks.
 - **Recommended:** move the popup `onclick` handlers to `addEventListener`, then adopt CSP nonces to drop `script-src 'unsafe-inline'`.
 
@@ -90,7 +92,7 @@ ZAP baseline on `main` after #52: **0 High, 3 Medium, 1 Low, 4 Informational** a
 ### A05 — Injection · 🟢 Low
 - ✅ **Map popup XSS fixed** (#25): all feed-derived values escaped, `onclick` arguments JSON-encoded, links limited to http(s); verified with a hostile payload in a real browser, covered by unit tests.
 - ✅ CodeQL `security-extended` on every PR (required check): **0 open alerts**; 14 fixed, 20 triaged with written reasons.
-- ✅ Shared SSRF guard (canonical IPs, private/metadata ranges blocked, DNS answers checked, redirects re-validated); strict input validation on path-spliced parameters (#32, #42); React escaping elsewhere; `renderMarkdown` escapes before formatting.
+- ✅ Shared SSRF guard (canonical IPs, private/metadata ranges blocked, DNS answers checked, redirects re-validated; IPv6 literals canonicalised before the range check since #99, with table-driven tests); strict input validation on path-spliced parameters (#32, #42); React escaping elsewhere; `renderMarkdown` escapes before formatting.
 - ✅ Scanner repository: Semgrep (JavaScript, Node, secrets, command-injection rules) on every PR.
 
 ### A06 — Insecure Design · 🟢 Low
@@ -111,13 +113,13 @@ ZAP baseline on `main` after #52: **0 High, 3 Medium, 1 Low, 4 Informational** a
 
 ### A09 — Security Logging and Alerting Failures · 🟠 Medium
 - ✅ OSINT lookups are recorded in a Postgres `audit_log` (source, query, IP, result count); repository-level alerting comes from Dependabot, CodeQL and secret scanning.
-- ⚠️ No runtime alerting: rate-limit hits, scanner abuse or repeated 401s on the webhook aren't surfaced anywhere.
+- ⚠️ No runtime alerting: rate-limit hits, scanner abuse or repeated 401s on the webhook aren't surfaced anywhere. (The rate limiter logs once when it falls back from Redis and once when it recovers.)
 - ⚠️ No documented retention for `audit_log`, which stores client IPs.
 
 ### A10 — Mishandling of Exceptional Conditions · 🟢 Low
 - ✅ Graceful degradation throughout: cache-first serving of last good data, per-source error isolation (#41), timeouts on outbound fetches, non-5xx fallbacks for optional features (#38).
 - ✅ Prototype-key lookups that previously caused 500s are rejected (#32, #42).
-- ⚠️ Several routes return the raw error message in a `detail` field, which can leak internal hostnames or upstream errors.
+- ✅ Routes no longer return raw exception messages (#97): they answer with a fixed error and log the cause server-side; SSRF-guard reasons omit resolver errors and resolved addresses.
 
 ### Automated security controls
 

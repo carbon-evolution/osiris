@@ -257,8 +257,8 @@ async function _GET(req: Request) {
     return NextResponse.json({
       source: 'isMalicious',
       query: searchParams.get('query') || '',
+      // Only our own key-configuration message is shown; other causes stay in the log.
       error: keyIssue ? msg : 'isMalicious lookup failed',
-      details: msg,
       needs_key: keyIssue,
       api_key_configured: !!API_KEY,
       malicious: null,

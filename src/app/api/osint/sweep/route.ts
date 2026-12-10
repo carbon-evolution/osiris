@@ -1,6 +1,6 @@
 import { NextResponse } from 'next/server';
 import { parseIPv4, isPrivateOrReserved } from '@/lib/osint-utils';
-import { guardRequest } from '@/lib/guard';
+import { guardRequest, clientIp } from '@/lib/guard';
 
 export const dynamic = 'force-dynamic';
 
@@ -68,8 +68,9 @@ export async function GET(req: Request) {
   }
 
   // --- 2. Rate Limiting ---
-  const forwarded = req.headers.get('x-forwarded-for');
-  const requesterIp = forwarded?.split(',')[0]?.trim() || '127.0.0.1';
+  // Same trust rule as every other limiter: forwarding headers only count
+  // behind a declared proxy (TRUST_PROXY_HEADERS), otherwise one bucket.
+  const requesterIp = clientIp(req);
 
   if (!checkRateLimit(requesterIp)) {
     return NextResponse.json(

@@ -1,6 +1,10 @@
 # Profile-gated local data plane. Bring up with:
 #   lean:     docker compose -f backend/docker-compose.data.yml --profile lean up -d
 #   standard: docker compose -f backend/docker-compose.data.yml --profile standard up -d
+#
+# Every port is published on 127.0.0.1 only: these services use default
+# credentials (or none: Redis, OpenSearch with its security plugin disabled)
+# and are meant for the app on this host, never for the network.
 name: osiris-data
 services:
   postgres:
@@ -10,7 +14,7 @@ services:
       POSTGRES_USER: ${PG_USER:-osiris}
       POSTGRES_PASSWORD: ${PG_PASSWORD:-osiris}
       POSTGRES_DB: ${PG_DB:-osiris}
-    ports: ["5432:5432"]
+    ports: ["127.0.0.1:5432:5432"]
     volumes: ["pgdata:/var/lib/postgresql/data"]
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${PG_USER:-osiris}"]
@@ -21,7 +25,7 @@ services:
   redis:
     image: redis:7-alpine
     profiles: ["lean", "standard"]
-    ports: ["6379:6379"]
+    ports: ["127.0.0.1:6379:6379"]
     command: ["redis-server", "--save", "60", "1", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     volumes: ["redisdata:/data"]
 
@@ -36,7 +40,7 @@ services:
       - DISABLE_INSTALL_DEMO_CONFIG=true
     ulimits:
       memlock: { soft: -1, hard: -1 }
-    ports: ["9200:9200"]
+    ports: ["127.0.0.1:9200:9200"]
     volumes: ["osdata:/usr/share/opensearch/data"]
 
   neo4j:
@@ -46,7 +50,7 @@ services:
       NEO4J_AUTH: ${NEO4J_USER:-neo4j}/${NEO4J_PASSWORD:-osirisneo4j}
       NEO4J_server_memory_heap_max__size: 512m
       NEO4J_server_memory_pagecache_size: 512m
-    ports: ["7474:7474", "7687:7687"]
+    ports: ["127.0.0.1:7474:7474", "127.0.0.1:7687:7687"]
     volumes: ["neo4jdata:/data"]
 
 volumes:

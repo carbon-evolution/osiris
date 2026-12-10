@@ -1,6 +1,7 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
+import { logRouteError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -243,11 +244,10 @@ async function _GET(req: Request) {
       { status: 400 }
     );
   } catch (e) {
-    console.warn('[OSIRIS] URLhaus error:', e instanceof Error ? e.message : e);
+    logRouteError('URLhaus lookup', e);
     return NextResponse.json({
       source: 'URLhaus (abuse.ch)',
       error: 'URLhaus lookup failed',
-      details: e instanceof Error ? e.message : 'unknown',
       timestamp: new Date().toISOString(),
     }, { status: 502 });
   }

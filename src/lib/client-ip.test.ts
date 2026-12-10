@@ -1,6 +1,7 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
 import { clientIp as guardClientIp } from './guard';
 import { getClientIp } from './ssrf-guard';
+import { isIpLiteral } from './client-ip';
 
 const forged = {
   'x-forwarded-for': '6.6.6.6',
@@ -47,4 +48,14 @@ describe.each([
     expect(ip(r({ 'x-forwarded-for': 'not-an-ip; DROP' }))).toBe('unknown');
     expect(ip(r({ 'x-forwarded-for': '203.0.113.7:51234' }))).toBe('203.0.113.7');
   });
+});
+
+describe('isIpLiteral (Edge-safe, used by the middleware too)', () => {
+  it.each(['0.0.0.0', '203.0.113.7', '255.255.255.255', '::1', '2001:db8::5', '::ffff:192.0.2.1', 'fe80::1'])(
+    'accepts %s', (v) => expect(isIpLiteral(v)).toBe(true),
+  );
+  it.each([
+    '', '256.1.1.1', '1.2.3', '01.2.3.4', '1.2.3.4.5', 'example.com', '2001:db8:::1', '1:2:3:4:5:6:7:8:9',
+    'fe80::1%eth0', '[::1]', '::1]/x', 'gggg::1',
+  ])('rejects %j', (v) => expect(isIpLiteral(v)).toBe(false));
 });

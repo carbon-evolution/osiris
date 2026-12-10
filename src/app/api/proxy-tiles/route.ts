@@ -19,6 +19,7 @@ export async function GET(request: NextRequest) {
       // Tiles never redirect; refusing redirects keeps the request on the
       // allowlisted cartocdn.com host checked above.
       redirect: 'error',
+      signal: AbortSignal.timeout(10000),
       headers: {
         'Accept': '*/*',
         // CARTO's CDN answers 403 to any User-Agent containing "proxy",

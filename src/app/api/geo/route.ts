@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 const NO_STORE_HEADERS = {
   'Cache-Control': 'private, no-store, max-age=0',
@@ -149,10 +150,10 @@ export async function GET(request: NextRequest) {
       error: 'Geolocation temporarily unavailable',
     });
   } catch (e) {
+    logRouteError('geo', e);
     return json({
       status: 'fail',
       error: 'Geolocation temporarily unavailable',
-      detail: e instanceof Error ? e.message : String(e),
     });
   }
 }

@@ -20,12 +20,14 @@ export async function GET() {
 
     // Fetch all internal APIs in parallel (they have their own Cache-Control TTLs)
     const [flightsRes, satsRes, cctvRes, weatherRes, infraRes, gdeltRes] = await Promise.allSettled([
-      fetch(`${origin}/api/flights`, { next: { revalidate: 45 } }),
-      fetch(`${origin}/api/satellites`, { next: { revalidate: 3600 } }),
-      fetch(`${origin}/api/cctv`, { next: { revalidate: 3600 } }),
-      fetch(`${origin}/api/weather`, { next: { revalidate: 300 } }),
-      fetch(`${origin}/api/infrastructure`, { next: { revalidate: 86400 } }),
-      fetch(`${origin}/api/gdelt`, { next: { revalidate: 300 } })
+      // Bounded so one slow feed can't hold the stats request open; a timed-out
+      // feed just counts as 0 (allSettled). Flights' own cold fetch allows 45 s.
+      fetch(`${origin}/api/flights`, { next: { revalidate: 45 }, signal: AbortSignal.timeout(50000) }),
+      fetch(`${origin}/api/satellites`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(30000) }),
+      fetch(`${origin}/api/cctv`, { next: { revalidate: 3600 }, signal: AbortSignal.timeout(30000) }),
+      fetch(`${origin}/api/weather`, { next: { revalidate: 300 }, signal: AbortSignal.timeout(30000) }),
+      fetch(`${origin}/api/infrastructure`, { next: { revalidate: 86400 }, signal: AbortSignal.timeout(30000) }),
+      fetch(`${origin}/api/gdelt`, { next: { revalidate: 300 }, signal: AbortSignal.timeout(30000) })
     ]);
 
     let flights = 0;
