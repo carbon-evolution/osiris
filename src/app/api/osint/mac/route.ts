@@ -1,6 +1,7 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { logRouteError } from '@/lib/errors';
+import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url);
@@ -12,6 +13,15 @@ async function _GET(req: Request) {
 
   // Clean the MAC address format to allow varied inputs
   const cleanMac = mac.trim().toUpperCase().replace(/[^A-F0-9:-]/g, '');
+  // An OUI lookup needs at least the 6-hex-digit vendor prefix; cap the length
+  // at a full EUI-64 with separators.
+  const hexDigits = cleanMac.replace(/[:-]/g, '');
+  if (hexDigits.length < 6 || cleanMac.length > 23) {
+    return NextResponse.json({ error: 'Invalid MAC address' }, { status: 400 });
+  }
+  if (isRateLimited(getClientIp(req), 20, 60_000)) {
+    return NextResponse.json({ error: 'Rate limit exceeded' }, { status: 429 });
+  }
 
   try {
     // macvendors.co is dead (308-redirects to nothing). api.macvendors.com is the

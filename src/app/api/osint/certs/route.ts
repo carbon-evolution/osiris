@@ -28,6 +28,9 @@ async function _GET(req: Request) {
   }
 
   const subdomains = new Set<string>();
+  // "evilexample.com" ends with "example.com" but is not one of its subdomains.
+  const apex = domain.toLowerCase();
+  const isSubdomain = (name: string) => name === apex || name.endsWith(`.${apex}`);
   const uniqueCerts: CertSummary[] = [];
   let totalCerts = 0;
   let source = '';
@@ -48,8 +51,8 @@ async function _GET(req: Request) {
         if (seen.has(key)) continue;
         seen.add(key);
         (cert.name_value || '').split('\n').forEach((n: string) => {
-          const clean = n.trim().replace(/^\*\./, '');
-          if (clean.endsWith(domain)) subdomains.add(clean);
+          const clean = n.trim().replace(/^\*\./, '').toLowerCase();
+          if (isSubdomain(clean)) subdomains.add(clean);
         });
         uniqueCerts.push({
           id: cert.id, issuer: cert.issuer_name, common_name: cert.common_name,
@@ -75,8 +78,8 @@ async function _GET(req: Request) {
           for (const c of issuances.slice(0, 200)) {
             const names: string[] = c.dns_names || [];
             names.forEach((n) => {
-              const clean = n.trim().replace(/^\*\./, '');
-              if (clean.endsWith(domain)) subdomains.add(clean);
+              const clean = n.trim().replace(/^\*\./, '').toLowerCase();
+              if (isSubdomain(clean)) subdomains.add(clean);
             });
             uniqueCerts.push({
               id: c.id, issuer: c.issuer?.name || '', common_name: names[0] || '',

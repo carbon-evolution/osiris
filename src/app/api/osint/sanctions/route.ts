@@ -20,7 +20,9 @@ async function _GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const query = (searchParams.get('query') || '').trim();
   const schemaParam = searchParams.get('schema');
-  const limit = Math.min(Math.max(parseInt(searchParams.get('limit') || '25', 10), 1), 100);
+  const parsedLimit = parseInt(searchParams.get('limit') || '25', 10);
+  // A non-numeric limit used to become NaN and silently return no matches.
+  const limit = Number.isFinite(parsedLimit) ? Math.min(Math.max(parsedLimit, 1), 100) : 25;
 
   if (!query) {
     return NextResponse.json({ error: 'Missing query parameter' }, { status: 400 });
