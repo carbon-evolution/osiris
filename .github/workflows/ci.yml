@@ -50,10 +50,13 @@ jobs:
           node-version: 22
           cache: npm
       - run: npm ci
-      # Statement coverage (@vitest/coverage-v8), printed in the log and the job
-      # summary on every PR. Reported only; no threshold gate yet.
+      # Coverage (@vitest/coverage-v8), printed in the log and the job summary on
+      # every PR. vitest.config.ts sets a floor; pipefail makes a failing test or
+      # a coverage drop fail this step (the default `bash -e` ignored the exit
+      # status of vitest because of the pipe into tee).
       - name: Tests with coverage
         run: |
+          set -o pipefail
           npx vitest run --coverage | tee vitest-output.txt
           {
             echo '### Test coverage'

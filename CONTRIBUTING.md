@@ -72,7 +72,8 @@ npx tsc --noEmit         # type check
 npm run build            # production build
 ```
 
-CI runs the tests with statement coverage (`npx vitest run --coverage`; the
+CI runs the tests with coverage (`npx vitest run --coverage`, which fails below
+the floor in `vitest.config.ts`; the
 summary is printed in the `test` job and its job summary), and runs them on
 every pull request together with `npm audit`, CodeQL and an
 OWASP ZAP baseline scan; a PR is merged only when they all pass.

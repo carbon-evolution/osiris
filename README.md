@@ -391,7 +391,7 @@ Full steps (provenance, image) in
 | `FIRMS_API_KEY` | Per-area FIRMS API queries | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/) |
 | `OPENSKY_CLIENT_ID/SECRET` | Higher aviation rate limits | [OpenSky Network](https://opensky-network.org/) |
 | `AIS_API_KEY` | Live ship positions | [AIS Stream](https://aisstream.io/) |
-| `SDK_INGEST_KEY` | Polybolos SDK ingestion webhook | Set your own key |
+| `SDK_INGEST_KEY` | Polybolos SDK ingestion webhook (`POST /api/sdk/ingest`); **disabled unless set**, no built-in keys | `openssl rand -hex 32` |
 | `N2YO_API_KEY` | Enriched satellite details | [N2YO](https://www.n2yo.com/) |
 | `ABUSEIPDB_KEY` | IP enrichment data | [AbuseIPDB](https://www.abuseipdb.com/) |
 
