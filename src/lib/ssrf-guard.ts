@@ -199,27 +199,40 @@ export async function validateHost(host: string): Promise<ValidationResult> {
   return { ok: true, resolved: answers.map(a => a.address) };
 }
 
+export interface SafeFetchInit extends RequestInit {
+  maxRedirects?: number;
+  /**
+   * Extra per-hop host check, e.g. a fixed-host proxy's allowlist. Applied to
+   * the first URL and to every redirect target, so a redirect cannot leave the
+   * allowed set (issue #101).
+   */
+  allowHost?: (hostname: string) => boolean;
+}
+
 /**
  * Wrap a fetch call so that:
  *   - the URL's host is validated before the request (block private targets)
  *   - redirects are followed manually, with each hop re-validated (block a
  *     redirect to a private host from a public-looking original)
+ *   - optionally, every hop must also pass `allowHost`
  */
-export async function safeFetch(
-  inputUrl: string,
-  init: RequestInit & { maxRedirects?: number } = {},
-): Promise<Response> {
+export async function safeFetch(inputUrl: string, init: SafeFetchInit = {}): Promise<Response> {
   const maxRedirects = init.maxRedirects ?? 3;
-  // Spread into a new init we mutate, then explicitly drop our extra prop
-  // so it isn't passed through to fetch().
-  const passInit: RequestInit & { maxRedirects?: number } = { ...init };
+  const allowHost = init.allowHost;
+  // Spread into a new init we mutate, then explicitly drop our extra props
+  // so they aren't passed through to fetch().
+  const passInit: SafeFetchInit = { ...init };
   delete passInit.maxRedirects;
+  delete passInit.allowHost;
   let currentUrl = inputUrl;
   for (let i = 0; i <= maxRedirects; i++) {
     let parsed: URL;
     try { parsed = new URL(currentUrl); } catch { throw new Error('safeFetch: invalid URL'); }
     if (parsed.protocol !== 'http:' && parsed.protocol !== 'https:') {
       throw new Error(`safeFetch: blocked protocol ${parsed.protocol}`);
+    }
+    if (allowHost && !allowHost(parsed.hostname)) {
+      throw new Error('safeFetch: host not allowed');
     }
     const check = await validateHost(parsed.hostname);
     if (!check.ok) {

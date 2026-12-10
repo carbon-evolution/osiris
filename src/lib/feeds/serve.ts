@@ -34,6 +34,33 @@ export async function serveFeed(spec: FeedSpec): Promise<NextResponse> {
 type RouteHandler<TReq extends Request = Request> = (req: TReq) => Promise<Response>;
 
 /**
+ * The fetch function handed to cacheFirst by the wrappers below: run the
+ * handler and return its JSON. A non-OK response or an {error} body (some
+ * routes return those with HTTP 200) is not cached: it is passed to
+ * `onUncacheable` and the fetch throws, so cacheFirst keeps a still-good
+ * snapshot or the wrapper returns that response as-is.
+ */
+function cachedJson<TReq extends Request>(
+  handler: RouteHandler<TReq>,
+  req: TReq,
+  onUncacheable: (res: Response) => void,
+): () => Promise<unknown> {
+  return async () => {
+    const res = await handler(req);
+    if (!res.ok) {
+      onUncacheable(res);
+      throw new Error(`upstream returned ${res.status}`);
+    }
+    const data = (await res.clone().json()) as unknown;
+    if (data && typeof data === 'object' && 'error' in (data as Record<string, unknown>)) {
+      onUncacheable(res);
+      throw new Error(String((data as Record<string, unknown>).error));
+    }
+    return data;
+  };
+}
+
+/**
  * Low-touch wrapper: cache a route's own JSON output without extracting its
  * fetch logic. Usage in a route file:
  *
@@ -52,21 +79,14 @@ export function withCache<TReq extends Request>(
   opts?: CacheOpts<unknown>,
 ): RouteHandler<TReq> {
   return async (req: TReq): Promise<NextResponse> => {
+    let native: Response | null = null;
     try {
-      const r = await cacheFirst(kind, ttlMs, async () => {
-        const res = await handler(req);
-        if (!res.ok) throw new Error(`upstream returned ${res.status}`);
-        const data = (await res.json()) as unknown;
-        // Don't cache error payloads (some routes return {error} with HTTP 200);
-        // throwing keeps the bad response out of the cache and lets the wrapper
-        // fall back to the handler's native response or a still-good snapshot.
-        if (data && typeof data === 'object' && 'error' in (data as Record<string, unknown>)) {
-          throw new Error(String((data as Record<string, unknown>).error));
-        }
-        return data;
-      }, opts);
+      const r = await cacheFirst(kind, ttlMs, cachedJson(handler, req, (res) => { native = res; }), opts);
       return NextResponse.json(r.data as Record<string, unknown>, { headers: staleHeaders(r) });
     } catch {
+      // The handler already answered (a 4xx/5xx or an {error} body): return that
+      // answer rather than running it, and its upstream calls, a second time.
+      if (native) return native as NextResponse;
       // Cold miss AND upstream failed → fall back to the handler's native response.
       try {
         const res = await handler(req);
@@ -98,21 +118,14 @@ export function withQueryCache<TReq extends Request>(
     const entries = [...url.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
     const qs = entries.map(([k, v]) => `${k}=${v}`).join('&');
     const key = qs ? `${kind}?${qs}` : kind;
+    let native: Response | null = null;
     try {
-      const r = await cacheFirst(key, ttlMs, async () => {
-        const res = await handler(req);
-        if (!res.ok) throw new Error(`upstream returned ${res.status}`);
-        const data = (await res.json()) as unknown;
-        // Don't cache error payloads (some routes return {error} with HTTP 200);
-        // throwing keeps the bad response out of the cache and lets the wrapper
-        // fall back to the handler's native response or a still-good snapshot.
-        if (data && typeof data === 'object' && 'error' in (data as Record<string, unknown>)) {
-          throw new Error(String((data as Record<string, unknown>).error));
-        }
-        return data;
-      }, opts);
+      const r = await cacheFirst(key, ttlMs, cachedJson(handler, req, (res) => { native = res; }), opts);
       return NextResponse.json(r.data as Record<string, unknown>, { headers: staleHeaders(r) });
     } catch {
+      // The handler already answered (a 4xx/5xx or an {error} body): return that
+      // answer rather than running it, and its upstream calls, a second time.
+      if (native) return native as NextResponse;
       try {
         const res = await handler(req);
         return res as NextResponse;

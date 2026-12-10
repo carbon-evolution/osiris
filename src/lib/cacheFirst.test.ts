@@ -127,18 +127,31 @@ describe('withQueryCache', () => {
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it('never caches an error payload, returns the handler response instead', async () => {
+  it('never caches an error response and runs the handler only once for it', async () => {
     const handler = vi.fn(async () => Response.json({ error: 'bad input' }, { status: 400 }));
     const res = await withQueryCache('osint/x', 60_000, handler)(new Request('http://x/api?q=1'));
     expect(res.status).toBe(400);
+    expect(await res.json()).toEqual({ error: 'bad input' });
     expect(snaps.size).toBe(0);
+    // Previously the wrapper re-ran the handler (and its upstream calls and
+    // rate-limit hit) to rebuild the response it had just thrown away.
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it('does not cache {error} bodies sent with HTTP 200', async () => {
+  it('does not cache {error} bodies sent with HTTP 200, and runs the handler once', async () => {
     const handler = vi.fn(async () => Response.json({ error: 'upstream said no' }));
     const res = await withQueryCache('osint/x', 60_000, handler)(new Request('http://x/api?q=1'));
     expect(await res.json()).toEqual({ error: 'upstream said no' });
     expect(snaps.size).toBe(0);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('runs the handler once when the cache store is down and the handler fails', async () => {
+    store.readSnapshot.mockRejectedValueOnce(new Error('ECONNREFUSED'));
+    const handler = vi.fn(async () => Response.json({ error: 'upstream 503' }, { status: 503 }));
+    const res = await withQueryCache('osint/x', 60_000, handler)(new Request('http://x/api?q=2'));
+    expect(res.status).toBe(503);
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 
   it('returns a generic 502 when the handler throws twice', async () => {
@@ -157,6 +170,13 @@ describe('withCache', () => {
     await GET(new Request('http://x/api/news'));
     const res = await GET(new Request('http://x/api/news?ignored=1'));
     expect(await res.json()).toEqual({ items: [1] });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('returns a failing handler response as-is, without a second call', async () => {
+    const handler = vi.fn(async () => Response.json({ error: 'feed down' }, { status: 502 }));
+    const res = await withCache('news', 60_000, handler)(new Request('http://x/api/news'));
+    expect(res.status).toBe(502);
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
