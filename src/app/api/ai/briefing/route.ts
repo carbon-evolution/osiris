@@ -7,7 +7,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { guardRequest } from '@/lib/guard';
+import { guardRequest, clientIp } from '@/lib/guard';
+import { readJsonBody } from '@/lib/ai-request';
 import {
   createGeminiClient,
   rotateApiKey,
@@ -99,10 +100,9 @@ export async function POST(
 ): Promise<NextResponse<BriefingResponse | ErrorResponse>> {
   const blocked = await guardRequest(request, 'ai/briefing');
   if (blocked) return blocked as NextResponse<ErrorResponse>;
-  const ip =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip') ||
-    'unknown';
+  // Trusted client IP only (TRUST_PROXY_HEADERS rule): keying this limit on the
+  // client-sent X-Forwarded-For let callers rotate it and skip the 5/min (#102).
+  const ip = clientIp(request);
 
   const rateCheck = checkRateLimit(ip);
   if (!rateCheck.allowed) {
@@ -142,17 +142,13 @@ export async function POST(
     apiKey = rotateApiKey(envKeys);
   }
 
-  let body: BriefingRequestBody;
-  try {
-    body = (await request.json()) as BriefingRequestBody;
-  } catch {
-    return NextResponse.json(
-      { error: 'Invalid JSON in request body.', code: 'INVALID_BODY' },
-      { status: 400 }
-    );
+  const parsed = await readJsonBody<BriefingRequestBody>(request);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error, code: parsed.code }, { status: parsed.status });
   }
+  const body = parsed.body;
 
-  if (!body.context) {
+  if (!body.context || typeof body.context !== 'object') {
     return NextResponse.json(
       { error: 'Intelligence context is required.', code: 'MISSING_CONTEXT' },
       { status: 400 }

@@ -213,6 +213,19 @@ describe('safeFetch', () => {
     expect((await safeFetch('https://example.com/')).status).toBe(304);
   });
 
+  it('applies allowHost to the first URL and every redirect hop, and strips it from fetch init', async () => {
+    const allowHost = vi.fn((h: string) => h.endsWith('.allowed.example'));
+    await expect(safeFetch('https://other.example/', { allowHost })).rejects.toThrow('host not allowed');
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockResolvedValueOnce(redirect('https://b.allowed.example/x')).mockResolvedValueOnce(new Response('ok'));
+    expect(await (await safeFetch('https://a.allowed.example/', { allowHost })).text()).toBe('ok');
+    expect(fetchMock.mock.calls[0][1]).not.toHaveProperty('allowHost');
+
+    fetchMock.mockResolvedValueOnce(redirect('https://elsewhere.example/'));
+    await expect(safeFetch('https://a.allowed.example/', { allowHost })).rejects.toThrow('host not allowed');
+  });
+
   it('stops after maxRedirects hops', async () => {
     fetchMock.mockImplementation(async () => redirect('https://example.com/loop'));
     await expect(safeFetch('https://example.com/loop', { maxRedirects: 2 })).rejects.toThrow('too many redirects');
