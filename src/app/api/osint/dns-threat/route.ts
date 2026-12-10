@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 import { matchExact, type SanctionEntry } from '@/lib/sanctions';
 import { logRouteError } from '@/lib/errors';
+import { isIpLiteral } from '@/lib/client-ip';
 
 export const dynamic = 'force-dynamic';
 
@@ -177,6 +178,15 @@ async function _GET(req: Request) {
         usage: '/api/osint/dns-threat?domain=example.com | ?ip=1.2.3.4',
         timestamp: new Date().toISOString(),
       });
+    }
+
+    // `ip` is spliced into the ip-api.com path below, so it must be a literal
+    // address; `domain` must look like a hostname.
+    if (ip && !isIpLiteral(ip)) {
+      return NextResponse.json({ error: 'Invalid ip parameter' }, { status: 400 });
+    }
+    if (!ip && domain && (domain.length > 253 || !/^[a-zA-Z0-9][a-zA-Z0-9.-]*\.[a-zA-Z]{2,}$/.test(domain))) {
+      return NextResponse.json({ error: 'Invalid domain parameter' }, { status: 400 });
     }
 
     const result: DnsThreatResult = {
