@@ -88,7 +88,8 @@ function classifyFlight(f: RawAircraft) {
   const speedKnots = typeof f.gs === 'number' ? Math.round(f.gs * 10) / 10 : null;
   const heading = f.track || 0;
   const isHeli = HELI_TYPES.has(modelUpper) || f.category_os === 8;
-  const isGrounded = typeof altRaw === 'number' && altRaw < 100;
+  // airplanes.live reports the string "ground" for aircraft on the ground.
+  const isGrounded = altRaw === 'ground' || (typeof altRaw === 'number' && altRaw < 100);
   const isOsMilitary = f.category_os === 14;
   const isOsJet = f.category_os === 7 || f.category_os === 3;
   const isOsPrivate = f.category_os === 2;

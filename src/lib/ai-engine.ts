@@ -211,8 +211,24 @@ export function rotateApiKey(keys: string[]): string {
    Context Serializer — Compact representation for token efficiency
    ───────────────────────────────────────────────────────────── */
 
-function serializeContext(context: IntelligenceContext): string {
+/** Server-side caps on caller-supplied feed groups (the dashboard sends ~10 groups of <=14 rows). */
+const MAX_FEED_GROUPS = 40;
+const MAX_FEED_LINES = 40;
+const MAX_LINE_CHARS = 300;
+
+const clip = (s: unknown, n: number) => String(s ?? '').slice(0, n);
+
+export function serializeContext(context: IntelligenceContext): string {
   const sections: string[] = [];
+  // The context comes from the request body: tolerate missing arrays rather than 500.
+  const list = <T,>(v: T[] | undefined): T[] => (Array.isArray(v) ? v : []);
+  context = {
+    ...context,
+    earthquakes: list(context.earthquakes),
+    news: list(context.news),
+    threats: list(context.threats),
+    cyberAlerts: list(context.cyberAlerts),
+  };
 
   sections.push(`[TIMESTAMP] ${context.timestamp}`);
 
@@ -272,11 +288,13 @@ function serializeContext(context: IntelligenceContext): string {
   }
 
   // All other dashboard layers (aviation, maritime, surveillance, hazards, network, cyber).
-  if (context.feeds?.length) {
-    for (const g of context.feeds) {
-      if (!g.lines.length) continue;
-      sections.push(`\n[${g.label} — ${g.total} tracked${g.total > g.lines.length ? `, showing ${g.lines.length}` : ''}]`);
-      for (const line of g.lines) sections.push(`  ${line}`);
+  if (Array.isArray(context.feeds)) {
+    for (const g of context.feeds.slice(0, MAX_FEED_GROUPS)) {
+      const lines = list(g?.lines).slice(0, MAX_FEED_LINES);
+      if (!lines.length) continue;
+      const total = Number(g.total) || lines.length;
+      sections.push(`\n[${clip(g.label, 120)} — ${total} tracked${total > lines.length ? `, showing ${lines.length}` : ''}]`);
+      for (const line of lines) sections.push(`  ${clip(line, MAX_LINE_CHARS)}`);
     }
   }
 

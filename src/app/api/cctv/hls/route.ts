@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { safeFetch } from '@/lib/ssrf-guard';
+import { logRouteError } from '@/lib/errors';
 import { HLS_PROXY_HOSTS, toHlsProxyUrl } from '../hls-hosts';
 
 export const dynamic = 'force-dynamic';
@@ -35,6 +36,8 @@ export async function GET(req: Request) {
 
   try {
     const res = await safeFetch(urlStr, {
+      // Redirects are followed only while they stay on the allowlist (#101).
+      allowHost: (h) => HLS_PROXY_HOSTS.includes(h),
       signal: AbortSignal.timeout(12000),
       headers: {
         'User-Agent': 'Mozilla/5.0 (compatible; OSIRIS/1.0; +https://github.com/simplifaisoul/osiris)',
@@ -79,7 +82,8 @@ export async function GET(req: Request) {
     if (msg.includes('aborted') || msg.includes('timeout')) {
       return NextResponse.json({ error: 'timeout' }, { status: 504 });
     }
-    return NextResponse.json({ error: msg }, { status: 502 });
+    logRouteError('HLS proxy', err);
+    return NextResponse.json({ error: 'upstream_failed' }, { status: 502 });
   }
 }
 

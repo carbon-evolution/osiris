@@ -391,7 +391,7 @@ Full steps (provenance, image) in
 | `FIRMS_API_KEY` | Per-area FIRMS API queries | [NASA FIRMS](https://firms.modaps.eosdis.nasa.gov/api/map_key/) |
 | `OPENSKY_CLIENT_ID/SECRET` | Higher aviation rate limits | [OpenSky Network](https://opensky-network.org/) |
 | `AIS_API_KEY` | Live ship positions | [AIS Stream](https://aisstream.io/) |
-| `SDK_INGEST_KEY` | Polybolos SDK ingestion webhook | Set your own key |
+| `SDK_INGEST_KEY` | Polybolos SDK ingestion webhook (`POST /api/sdk/ingest`); **disabled unless set**, no built-in keys | `openssl rand -hex 32` |
 | `N2YO_API_KEY` | Enriched satellite details | [N2YO](https://www.n2yo.com/) |
 | `ABUSEIPDB_KEY` | IP enrichment data | [AbuseIPDB](https://www.abuseipdb.com/) |
 
@@ -687,7 +687,7 @@ The next levels build on passing. Full criteria: [silver](https://www.bestpracti
 | Dependencies listed, monitored (Dependabot) and easy to update | ✅ In place |
 | Private vulnerability reporting; credit for reporters; documented response process | 🟡 Partly |
 | Automated integration tests in CI; tests added for new features | ✅ In place |
-| Statement coverage of 80% or more (measured in CI on every PR) | ⬜ To do (measured: 8.3%) |
+| Statement coverage of 80% or more (measured in CI on every PR) | ⬜ To do (measured: 30.5% statements, 32.1% lines; CI fails below the 29%/30% floor) |
 | Signed releases | ✅ In place |
 | Input validation of untrusted input; hardening (e.g. security headers) | 🟡 Partly |
 

@@ -64,6 +64,14 @@ const ALLEGIANCE_COLOR_MAP: Record<string, string> = {
   'FRIENDLY': '#00E676',
 };
 
+const THREAT_RANK: Record<ThreatLevel, number> = {
+  [ThreatLevel.NONE]: 0,
+  [ThreatLevel.LOW]: 1,
+  [ThreatLevel.ELEVATED]: 2,
+  [ThreatLevel.HIGH]: 3,
+  [ThreatLevel.CRITICAL]: 4,
+};
+
 // ── Adapter Class ──────────────────────────────────────────────────
 
 export class LatticeAdapter {
@@ -222,8 +230,10 @@ export class LatticeAdapter {
         color,
         icon,
         layerType: domain === Domain.AIR ? 'symbol' : 'circle',
-        glow: threat >= ThreatLevel.HIGH,
-        scale: threat >= ThreatLevel.CRITICAL ? 1.5 : 1.0,
+        // ThreatLevel is a string enum, so `>=` would compare alphabetically
+        // ('CRITICAL' < 'HIGH'); compare by rank instead.
+        glow: THREAT_RANK[threat] >= THREAT_RANK[ThreatLevel.HIGH],
+        scale: threat === ThreatLevel.CRITICAL ? 1.5 : 1.0,
       },
     };
   }

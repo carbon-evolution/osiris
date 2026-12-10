@@ -64,6 +64,7 @@ with links to the code for every claim.
 - ✅ **The recon scanner proxy is closed by default** (#51): production builds refuse scans unless the operator sets `SCANNER_ACCESS_TOKEN` (sent as `X-Scanner-Token`, compared with `timingSafeEqual`; the recon panel prompts once and keeps it in `sessionStorage`) or explicitly opts in with `SCANNER_ALLOW_ANONYMOUS=true`. Zero-config access is limited to the local dev server on loopback, with cross-site and forwarded requests refused. SSRF validation and the scan-type allowlist still apply; the allowlist now checks own keys only.
 - ✅ **Client IPs are only taken from forwarding headers when `TRUST_PROXY_HEADERS` is set** (#51), using the entry the trusted proxy appends rather than the client-supplied one, so rate limits can't be bypassed by forging `X-Forwarded-For`.
 - ⚠️ Without `TRUST_PROXY_HEADERS`, all visitors share one rate-limit bucket per endpoint (safe, but strict). Deployments behind nginx should enable it — and must then not expose the app port directly. Since #97 the compose files publish every port on `127.0.0.1` only, so that is the default; see DOCKER.md → *Exposing OSIRIS beyond this host*.
+- ✅ **SDK ingest closed by default** (#103): `/api/sdk/ingest` used to accept two API keys published in this repository, so anyone could inject tracks into the shared map; it now answers 503 unless `SDK_INGEST_KEY` is set, accepts only that key (constant-time), and caps body, entities per request and stored entities.
 - ✅ **The Redis rate limiter no longer fails open** (#97): with Redis down or slow it falls back to a bounded per-instance in-memory limit at half the normal rate, and logs the degraded state once.
 
 ### A02 — Security Misconfiguration · 🟠 Medium (improved)
@@ -113,12 +114,14 @@ ZAP baseline on `main` after #52: **0 High, 3 Medium, 1 Low, 4 Informational** a
 
 ### A09 — Security Logging and Alerting Failures · 🟠 Medium
 - ✅ OSINT lookups are recorded in a Postgres `audit_log` (source, query, IP, result count); repository-level alerting comes from Dependabot, CodeQL and secret scanning.
+- ✅ CI now fails on a failing test run or a coverage drop: the coverage step runs with `pipefail` (#98).
 - ⚠️ No runtime alerting: rate-limit hits, scanner abuse or repeated 401s on the webhook aren't surfaced anywhere. (The rate limiter logs once when it falls back from Redis and once when it recovers.)
 - ⚠️ No documented retention for `audit_log`, which stores client IPs.
 
 ### A10 — Mishandling of Exceptional Conditions · 🟢 Low
 - ✅ Graceful degradation throughout: cache-first serving of last good data, per-source error isolation (#41), timeouts on outbound fetches, non-5xx fallbacks for optional features (#38).
 - ✅ Prototype-key lookups that previously caused 500s are rejected (#32, #42).
+- ✅ The CCTV/HLS proxies apply their host allowlist to every redirect hop and no longer echo exception text (#101); the AI routes cap request and prompt size and key their per-route limit on the trusted client IP (#102).
 - ✅ Routes no longer return raw exception messages (#97): they answer with a fixed error and log the cause server-side; SSRF-guard reasons omit resolver errors and resolved addresses.
 
 ### Automated security controls

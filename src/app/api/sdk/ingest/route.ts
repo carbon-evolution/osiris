@@ -1,5 +1,7 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { timingSafeEqual } from 'node:crypto';
 import { logRouteError } from '@/lib/errors';
+import { readJsonBody } from '@/lib/ai-request';
 
 /**
  * ╔══════════════════════════════════════════════════════════════════╗
@@ -29,34 +31,45 @@ if (!globalForSDK.sdkIngestLog) {
   globalForSDK.sdkIngestLog = [];
 }
 
-// Simple API key validation (in production, use proper auth)
-const VALID_KEYS = new Set([
-  process.env.SDK_INGEST_KEY || 'polybolos-dev-key',
-  'lattice-integration-key',
-]);
+// Ingest is OFF unless the operator sets SDK_INGEST_KEY (issue #103: the old
+// built-in keys were public, so anyone could inject tracks into the map).
+const MAX_ENTITIES_PER_REQUEST = 500;
+const MAX_STORED_ENTITIES = 10_000;
+
+function keyMatches(given: unknown, expected: string): boolean {
+  if (typeof given !== 'string') return false;
+  const a = Buffer.from(given);
+  const b = Buffer.from(expected);
+  return a.length === b.length && timingSafeEqual(a, b);
+}
+
+const finiteIn = (v: unknown, min: number, max: number): v is number =>
+  typeof v === 'number' && Number.isFinite(v) && v >= min && v <= max;
+
+const reply = (status: number, errors: string[]) =>
+  NextResponse.json({ accepted: 0, rejected: 0, errors, timestamp: new Date().toISOString() }, { status });
 
 export async function POST(request: NextRequest) {
+  const expectedKey = process.env.SDK_INGEST_KEY?.trim();
+  if (!expectedKey) return reply(503, ['SDK ingest is disabled (SDK_INGEST_KEY not set)']);
+
   try {
-    const body = await request.json();
+    const parsed = await readJsonBody<{ source?: unknown; apiKey?: unknown; entities?: unknown }>(request);
+    if (!parsed.ok) return reply(parsed.status, [parsed.error]);
+    const body = parsed.body;
 
     // Validate structure
-    if (!body.source || !body.apiKey || !Array.isArray(body.entities)) {
-      return NextResponse.json({
-        accepted: 0,
-        rejected: 0,
-        errors: ['Invalid payload structure. Required: { source, apiKey, entities[] }'],
-        timestamp: new Date().toISOString(),
-      }, { status: 400 });
+    if (typeof body.source !== 'string' || !/^[A-Za-z0-9_.-]{1,64}$/.test(body.source) || !body.apiKey || !Array.isArray(body.entities)) {
+      return reply(400, ['Invalid payload structure. Required: { source (1-64 chars [A-Za-z0-9_.-]), apiKey, entities[] }']);
     }
 
-    // Validate API key
-    if (!VALID_KEYS.has(body.apiKey)) {
-      return NextResponse.json({
-        accepted: 0,
-        rejected: 0,
-        errors: ['Invalid API key'],
-        timestamp: new Date().toISOString(),
-      }, { status: 401 });
+    // Validate API key (constant time; only the operator's key)
+    if (!keyMatches(body.apiKey, expectedKey)) {
+      return reply(401, ['Invalid API key']);
+    }
+
+    if (body.entities.length > MAX_ENTITIES_PER_REQUEST) {
+      return reply(413, [`At most ${MAX_ENTITIES_PER_REQUEST} entities per request`]);
     }
 
     let accepted = 0;
@@ -64,16 +77,23 @@ export async function POST(request: NextRequest) {
     const errors: string[] = [];
 
     for (const entity of body.entities) {
-      // Validate minimum required fields
-      if (!entity.id || !entity.position?.lat || !entity.position?.lng) {
+      // Validate minimum required fields (0 is a valid coordinate)
+      const idOk = (typeof entity?.id === 'string' || typeof entity?.id === 'number') && String(entity.id).length <= 128;
+      if (!idOk || !finiteIn(entity.position?.lat, -90, 90) || !finiteIn(entity.position?.lng, -180, 180)) {
         rejected++;
-        errors.push(`Entity missing required fields (id, position.lat, position.lng): ${entity.id || 'unknown'}`);
+        errors.push(`Entity missing or invalid required fields (id, position.lat, position.lng): ${idOk ? entity.id : 'unknown'}`);
+        continue;
+      }
+      const storeId = `ext-${body.source}-${entity.id}`;
+      if (!globalForSDK.sdkEntityStore.has(storeId) && globalForSDK.sdkEntityStore.size >= MAX_STORED_ENTITIES) {
+        rejected++;
+        errors.push(`Entity store full (${MAX_STORED_ENTITIES})`);
         continue;
       }
 
       // Normalize and store
       const normalized = {
-        id: `ext-${body.source}-${entity.id}`,
+        id: storeId,
         name: entity.name || `ENTITY-${entity.id}`,
         domain: entity.domain || 'LAND',
         entityType: entity.entityType || 'TRACK',

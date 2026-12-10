@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { safeFetch } from '@/lib/ssrf-guard';
+import { logRouteError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -78,6 +79,8 @@ export async function GET(req: Request) {
 
   try {
     const res = await safeFetch(fetchUrl, {
+      // Redirects are followed only while they stay on the allowlist (#101).
+      allowHost: (h) => ALLOWED_DOMAINS.includes(h),
       // Some Taiwan gov MJPEG hosts (e.g. cctvs.freeway.gov.tw) are slow to
       // open the stream — allow extra headroom before aborting.
       signal: AbortSignal.timeout(15000),
@@ -175,7 +178,8 @@ export async function GET(req: Request) {
     if (msg.includes('aborted') || msg.includes('timeout')) {
       return NextResponse.json({ error: 'timeout' }, { status: 504 });
     }
-    return NextResponse.json({ error: msg }, { status: 502 });
+    logRouteError('CCTV proxy', err);
+    return NextResponse.json({ error: 'upstream_failed' }, { status: 502 });
   }
 }
 

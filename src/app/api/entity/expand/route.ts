@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
+import { isIpLiteral } from '@/lib/client-ip';
 
 export const dynamic = 'force-dynamic';
 
@@ -85,6 +86,10 @@ export async function GET(req: Request) {
   // IP — resolve locally via free geolocation so the deep-dive works without
   // the optional external intel layer (which has no /resolve route for IPs).
   if (type === 'ip') {
+    // The id is spliced into the ip-api.com path: literal addresses only.
+    if (!isIpLiteral(id)) {
+      return NextResponse.json({ error: 'Invalid ip id' }, { status: 400 });
+    }
     const seed = `ip:${id}`;
     try {
       const res = await fetch(

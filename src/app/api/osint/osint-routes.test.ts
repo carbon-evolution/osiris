@@ -213,7 +213,7 @@ describe('osint/certs', () => {
   });
 
   it('falls back to certspotter, then 502s when both fail', async () => {
-    stubFetch((url) => url.includes('crt.sh') ? fail(502) : json([{ id: 'cs1', dns_names: ['mail.example.com', 'other.org'], issuer: { name: 'DigiCert' } }]));
+    stubFetch((url) => new URL(url).hostname === 'crt.sh' ? fail(502) : json([{ id: 'cs1', dns_names: ['mail.example.com', 'other.org'], issuer: { name: 'DigiCert' } }]));
     const body = await (await (await load())(get('http://x/api/osint/certs?domain=example.com'))).json();
     expect(body).toMatchObject({ source: 'certspotter', subdomains: ['mail.example.com'] });
     expect(body.certificates[0]).toMatchObject({ issuer: 'DigiCert', common_name: 'mail.example.com' });

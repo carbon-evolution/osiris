@@ -7,7 +7,8 @@
  */
 
 import { NextRequest, NextResponse } from 'next/server';
-import { guardRequest } from '@/lib/guard';
+import { guardRequest, clientIp } from '@/lib/guard';
+import { readJsonBody, MAX_AI_QUERY_CHARS } from '@/lib/ai-request';
 import {
   createGeminiClient,
   rotateApiKey,
@@ -153,10 +154,9 @@ export async function POST(
   const blocked = await guardRequest(request, 'ai/analyze');
   if (blocked) return blocked as NextResponse<ErrorResponse>;
   // Extract client IP
-  const ip =
-    request.headers.get('x-forwarded-for')?.split(',')[0]?.trim() ||
-    request.headers.get('x-real-ip') ||
-    'unknown';
+  // Trusted client IP only (TRUST_PROXY_HEADERS rule): keying this limit on the
+  // client-sent X-Forwarded-For let callers rotate it and skip the 5/min (#102).
+  const ip = clientIp(request);
 
   // Rate limit check
   const rateCheck = checkRateLimit(ip);
@@ -200,15 +200,11 @@ export async function POST(
   }
 
   // Parse request body
-  let body: AnalyzeRequestBody;
-  try {
-    body = (await request.json()) as AnalyzeRequestBody;
-  } catch {
-    return NextResponse.json(
-      { error: 'Invalid JSON in request body.', code: 'INVALID_BODY' },
-      { status: 400 }
-    );
+  const parsed = await readJsonBody<AnalyzeRequestBody>(request);
+  if (!parsed.ok) {
+    return NextResponse.json({ error: parsed.error, code: parsed.code }, { status: parsed.status });
   }
+  const body = parsed.body;
 
   if (!body.query || typeof body.query !== 'string' || body.query.trim().length === 0) {
     return NextResponse.json(
@@ -217,7 +213,14 @@ export async function POST(
     );
   }
 
-  if (!body.context) {
+  if (body.query.length > MAX_AI_QUERY_CHARS) {
+    return NextResponse.json(
+      { error: `Query must be at most ${MAX_AI_QUERY_CHARS} characters.`, code: 'QUERY_TOO_LONG' },
+      { status: 413 }
+    );
+  }
+
+  if (!body.context || typeof body.context !== 'object') {
     return NextResponse.json(
       { error: 'Intelligence context is required.', code: 'MISSING_CONTEXT' },
       { status: 400 }
