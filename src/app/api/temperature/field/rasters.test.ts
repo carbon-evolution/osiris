@@ -1,5 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { decodeColormapped, dilate, emptyRaster, fillFromErddapCsv, parseGibsColormap, sampleRaster } from './rasters';
+import { decodeColormapped, dilate, emptyRaster, fillFromErddapCsv, parseGibsColormap, sampleRaster, smooth } from './rasters';
+import { colorRamp } from './render';
+import { LAND_RAMP } from '@/lib/temperatureRamps';
+import { equirectToMercatorWorld } from './mercator';
 
 describe('fillFromErddapCsv (#115)', () => {
   it('places lat/lon/value rows (last three columns) and skips NaN / out-of-range', () => {
@@ -86,5 +89,68 @@ describe('sampleRaster', () => {
 
   it('returns NaN outside the grid', () => {
     expect(Number.isNaN(sampleRaster(r, 5, 0))).toBe(true);
+  });
+});
+
+describe('gap filling by stacking composites (#117)', () => {
+  it('keeps cells already decoded and fills only the empty ones', () => {
+    const cmap = new Map([
+      [0x010101, 10],
+      [0x020202, 20],
+    ]);
+    const r = emptyRaster(2, 1, 0, 0, 1);
+    decodeColormapped(r, new Uint8Array([1, 1, 1, 255, 0, 0, 0, 0]), cmap); // best: cell 0 only
+    expect(decodeColormapped(r, new Uint8Array([2, 2, 2, 255, 2, 2, 2, 255]), cmap)).toBe(1);
+    expect([...r.temps]).toEqual([10, 20]);
+  });
+});
+
+describe('smooth (#117)', () => {
+  it('evens out a single-cell spike', () => {
+    const r = emptyRaster(9, 9, 4, 0, 1);
+    r.temps.fill(20);
+    r.temps[4 * 9 + 4] = 40;
+    smooth(r, 1);
+    const centre = r.temps[4 * 9 + 4];
+    expect(centre).toBeLessThan(30);
+    expect(centre).toBeGreaterThan(20);
+    expect(r.temps[4 * 9 + 5]).toBeGreaterThan(20);
+  });
+
+  it('keeps a uniform field unchanged and leaves gaps as gaps', () => {
+    const r = emptyRaster(5, 5, 2, 0, 1);
+    r.temps.fill(15);
+    r.temps[12] = NaN;
+    smooth(r, 1.5);
+    expect(Number.isNaN(r.temps[12])).toBe(true);
+    for (let i = 0; i < 25; i++) if (i !== 12) expect(r.temps[i]).toBeCloseTo(15, 5);
+  });
+});
+
+describe('warm land colours stay distinct (#117)', () => {
+  it('gives each 5 °C step above 20 °C a clearly different colour', () => {
+    const cs = [20, 25, 30, 35, 40, 45].map((t) => colorRamp(t, LAND_RAMP));
+    for (let i = 1; i < cs.length; i++) {
+      const d = Math.hypot(cs[i][0] - cs[i - 1][0], cs[i][1] - cs[i - 1][1], cs[i][2] - cs[i - 1][2]);
+      expect(d).toBeGreaterThan(45);
+    }
+  });
+});
+
+describe('equirectToMercatorWorld blends instead of copying blocks (#117)', () => {
+  it('produces intermediate colours between two source columns', () => {
+    // 2×2 source, left column black, right column white, fully opaque
+    const src = Buffer.from([0, 0, 0, 255, 255, 255, 255, 255, 0, 0, 0, 255, 255, 255, 255, 255]);
+    const out = equirectToMercatorWorld(src, 2, 2, 16);
+    const row = 8 * 16 * 4;
+    const reds = Array.from({ length: 16 }, (_, x) => out[row + x * 4]);
+    expect(new Set(reds).size).toBeGreaterThan(4); // a ramp, not two flat blocks
+  });
+
+  it('does not darken colours next to transparent pixels', () => {
+    const src = Buffer.from([200, 100, 50, 255, 0, 0, 0, 0, 200, 100, 50, 255, 0, 0, 0, 0]);
+    const out = equirectToMercatorWorld(src, 2, 2, 16);
+    const o = (8 * 16 + 4) * 4;
+    expect([out[o], out[o + 1], out[o + 2]]).toEqual([200, 100, 50]);
   });
 });

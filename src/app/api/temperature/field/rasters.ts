@@ -71,12 +71,15 @@ export function parseGibsColormap(xml: string): Map<number, number> {
   return out;
 }
 
-/** Decode an RGBA image (from a GIBS colormapped layer) into `r` via `cmap`. */
+/**
+ * Decode an RGBA image (from a GIBS colormapped layer) into `r` via `cmap`. Cells that
+ * already hold a value are kept, so composites can be stacked best-first (#117).
+ */
 export function decodeColormapped(r: Raster, rgba: Uint8Array | Buffer, cmap: Map<number, number>): number {
   let n = 0;
   for (let i = 0; i < r.w * r.h; i++) {
     const o = i * 4;
-    if (rgba[o + 3] === 0) continue;
+    if (rgba[o + 3] === 0 || !Number.isNaN(r.temps[i])) continue;
     const t = cmap.get((rgba[o] << 16) | (rgba[o + 1] << 8) | rgba[o + 2]);
     if (t !== undefined) {
       r.temps[i] = t;
@@ -121,6 +124,60 @@ export function dilate(r: Raster, passes: number): void {
     }
     if (!changed) return;
   }
+}
+
+/**
+ * NaN-aware separable Gaussian smoothing (normalised convolution): each valid cell
+ * becomes the weighted mean of the valid cells around it; no-data cells stay no-data,
+ * so gaps neither spread nor bleed in. Removes pixel speckle so the gradient reads
+ * smoothly (#117). Wraps in longitude.
+ */
+export function smooth(r: Raster, sigma: number): void {
+  if (sigma <= 0) return;
+  const rad = Math.ceil(sigma * 2.5);
+  const k = Array.from({ length: 2 * rad + 1 }, (_, i) => Math.exp(-((i - rad) ** 2) / (2 * sigma * sigma)));
+  const { w, h } = r;
+  const src = r.temps;
+  const valid = (v: number) => !Number.isNaN(v);
+  // horizontal pass: values and weights
+  const hv = new Float32Array(w * h);
+  const hw = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      let sv = 0;
+      let sw = 0;
+      for (let d = -rad; d <= rad; d++) {
+        const v = src[y * w + ((x + d + w) % w)];
+        if (valid(v)) {
+          sv += v * k[d + rad];
+          sw += k[d + rad];
+        }
+      }
+      hv[y * w + x] = sv;
+      hw[y * w + x] = sw;
+    }
+  }
+  // vertical pass on the partial sums, then normalise
+  const out = new Float32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    for (let x = 0; x < w; x++) {
+      const i = y * w + x;
+      if (!valid(src[i])) {
+        out[i] = NaN;
+        continue;
+      }
+      let sv = 0;
+      let sw = 0;
+      for (let d = -rad; d <= rad; d++) {
+        const yy = y + d;
+        if (yy < 0 || yy >= h) continue;
+        sv += hv[yy * w + x] * k[d + rad];
+        sw += hw[yy * w + x] * k[d + rad];
+      }
+      out[i] = sw > 0 ? sv / sw : src[i];
+    }
+  }
+  r.temps = out;
 }
 
 /** Bilinear sample at (lat, lng), using only valid corners; NaN when none is valid. */
@@ -171,6 +228,7 @@ async function erddapGrid(url: string, top: number, left: number, timeoutMs: num
   const n = fillFromErddapCsv(r, await res.text());
   if (n < 50_000) throw new Error(`ERDDAP grid too sparse (${n} cells)`);
   dilate(r, 3);
+  smooth(r, 0.8);
   return r;
 }
 
@@ -196,11 +254,43 @@ export function fetchOisst(): Promise<Raster> {
   );
 }
 
-const LST_LAYER = 'MODIS_Aqua_L3_Land_Surface_Temp_8Day_Day';
+/**
+ * GIBS daytime LST composites that share the MODIS_Land_Surface_Temp colormap, best
+ * first. Cloud that persists all 8 days leaves holes in one composite (Amazon, Borneo,
+ * Sri Lanka); the next one fills them (#117). Measured on a 0.125° grid: Aqua 8-day
+ * alone covered 36 % of an Amazon box; with the rest stacked, 100 %.
+ */
+export const LST_LAYERS = [
+  'MODIS_Aqua_L3_Land_Surface_Temp_8Day_Day',
+  'MODIS_Terra_L3_Land_Surface_Temp_8Day_Day',
+  'VIIRS_NOAA20_L3_Land_Surface_Temp_8Day_Day',
+  'MODIS_Aqua_L3_Land_Surface_Temp_Monthly_Day',
+  'MODIS_Terra_L3_Land_Surface_Temp_Monthly_Day',
+] as const;
 const LST_COLORMAP = 'https://gibs.earthdata.nasa.gov/colormaps/v1.3/MODIS_Land_Surface_Temp.xml';
+const LST_W = 2880; // 0.125°
+const LST_H = 1440;
 let lstCmap: Promise<Map<number, number>> | null = null;
 
-/** NASA MODIS Aqua land surface temperature (8-day composite, day), 0.25°, latest. */
+async function gibsWorld(layer: string): Promise<Buffer | null> {
+  const url =
+    'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0' +
+    `&LAYERS=${layer}&STYLES=&FORMAT=image/png&CRS=EPSG:4326&BBOX=-90,-180,90,180&WIDTH=${LST_W}&HEIGHT=${LST_H}`;
+  try {
+    const res = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: UA });
+    if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return null;
+    return await sharp(Buffer.from(await res.arrayBuffer())).ensureAlpha().raw().toBuffer();
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * NASA daytime land surface temperature, 0.125°: the latest MODIS Aqua 8-day composite,
+ * its cloud gaps filled from the other composites in LST_LAYERS order, slivers closed
+ * by a short dilation, then lightly smoothed. Areas with no daytime data in any of
+ * them (polar night) stay empty.
+ */
 export async function fetchModisLst(): Promise<Raster> {
   if (!lstCmap) {
     lstCmap = fetch(LST_COLORMAP, { signal: AbortSignal.timeout(20_000), headers: UA })
@@ -208,20 +298,13 @@ export async function fetchModisLst(): Promise<Raster> {
       .then(parseGibsColormap);
     lstCmap.catch(() => (lstCmap = null));
   }
-  const cmap = await lstCmap;
-  const w = 1440;
-  const h = 720;
-  const url =
-    'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0' +
-    `&LAYERS=${LST_LAYER}&STYLES=&FORMAT=image/png&CRS=EPSG:4326&BBOX=-90,-180,90,180&WIDTH=${w}&HEIGHT=${h}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(45_000), headers: UA });
-  if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) {
-    throw new Error(`GIBS WMS ${res.status}`);
-  }
-  const rgba = await sharp(Buffer.from(await res.arrayBuffer())).ensureAlpha().raw().toBuffer();
-  const r = emptyRaster(w, h, 90 - 0.125, -180 + 0.125, 0.25);
-  const n = decodeColormapped(r, rgba, cmap);
-  if (n < 50_000) throw new Error(`MODIS LST too sparse (${n} cells)`);
-  dilate(r, 2);
+  const [cmap, ...images] = await Promise.all([lstCmap, ...LST_LAYERS.map(gibsWorld)]);
+  const r = emptyRaster(LST_W, LST_H, 90 - 180 / LST_H / 2, -180 + 360 / LST_W / 2, 360 / LST_W);
+  if (!images[0]) throw new Error('GIBS WMS: latest MODIS Aqua 8-day LST unavailable');
+  let n = 0;
+  for (const img of images) if (img) n += decodeColormapped(r, img, cmap);
+  if (n < 200_000) throw new Error(`MODIS LST too sparse (${n} cells)`);
+  dilate(r, 4);
+  smooth(r, 1.2);
   return r;
 }

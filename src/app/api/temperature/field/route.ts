@@ -35,7 +35,13 @@ type Proj = 'geo' | 'merc';
  * no blur, so real structure (currents, eddies, deserts, mountain ranges) survives.
  * Pixels with no data within reach stay transparent.
  */
+// Gridded sources render at 0.125° (twice the IDW output) so zoomed-in tiles stay smooth (#117).
+const RASTER_W = 2880;
+const RASTER_H = 1280;
+
 async function renderRaster(r: Raster, domain: Domain, proj: Proj): Promise<Buffer> {
+  const OUT_W = RASTER_W;
+  const OUT_H = RASTER_H;
   const rowLat = proj === 'merc' ? mercatorRowLats(OUT_H, LAT_TOP) : undefined;
   const mask = await landMask(OUT_W, OUT_H, LAT_TOP, LAT_BOT, rowLat);
   const ramp = rampFor(domain);
@@ -60,7 +66,7 @@ async function renderRaster(r: Raster, domain: Domain, proj: Proj): Promise<Buff
 }
 
 function cacheFile(domain: Domain, source: string, step: number, proj: Proj): string {
-  return path.join(CACHE_DIR, `temperature-field-v4-${domain}-${source}-${step}-${proj}.png` /* v4: gridded sources + reference palettes (#115) */);
+  return path.join(CACHE_DIR, `temperature-field-v5-${domain}-${source}-${step}-${proj}.png` /* v5: gap-filled LST, smoothing, warm scale (#117) */);
 }
 
 function parseDomain(raw: string | null): Domain {
