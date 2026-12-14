@@ -1,4 +1,5 @@
 import { getTemperaturePayload } from '../route';
+import { isDomainComplete } from '../serve';
 import type { Domain, FieldPoint } from './render';
 
 /**
@@ -213,9 +214,10 @@ async function fromOpenMeteo(domain: Domain, step: number): Promise<FieldPoint[]
   const payload = await getTemperaturePayload(step);
   // A partial grid (some Open-Meteo batches failed) would be interpolated across the
   // missing regions and paint e.g. the tropics with Southern-Ocean values (#109).
-  // Refuse it: the tile fails (transparent) and is retried, instead of showing wrong colours.
-  if (payload.meta.complete === false) {
-    throw new Error(`temperature grid incomplete (${payload.meta.failedBatches ?? '?'} Open-Meteo batches failed)`);
+  // Refuse it for the domain that is missing points: the tile fails (transparent) and is
+  // retried, instead of showing wrong colours. The other domain still draws (#111).
+  if (!isDomainComplete(payload.meta, domain)) {
+    throw new Error(`temperature grid incomplete for ${domain} (${payload.meta.failedBatches ?? '?'} Open-Meteo batches failed)`);
   }
   const want = domain === 'land' ? 'land' : 'ocean';
   return payload.features

@@ -2,7 +2,8 @@ import { NextResponse } from 'next/server';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { buildGrid, chunk, classifyPoints, gibsTileUrl, utcDateString, type ClassifiedPoint, type LandFC } from './grid';
-import { createCostLimiter, createSingleFlight, fetchWithRetry } from './fetching';
+import { createCostLimiter, fetchWithRetry } from './fetching';
+import { createGridServer } from './serve';
 
 export const dynamic = 'force-dynamic';
 
@@ -51,6 +52,9 @@ type TempPayload = {
     /** True only when every Open-Meteo batch succeeded. Partial grids are never cached. */
     complete?: boolean;
     failedBatches?: number;
+    /** Per domain (#111): a land grid is usable when only ocean batches failed, and vice versa. */
+    landComplete?: boolean;
+    oceanComplete?: boolean;
     gibs: { date: string; sstUrl: string; lstUrl: string };
   };
 };
@@ -200,6 +204,8 @@ async function build(step: number): Promise<TempPayload> {
       cached: false,
       complete: failedBatches === 0,
       failedBatches,
+      landComplete: land_.failedBatches === 0,
+      oceanComplete: ocean_.failedBatches === 0,
       // Tiles served through the local proxy/cache (see ./tile/route.ts), not GIBS directly.
       gibs: {
         date: gibsDate,
@@ -215,14 +221,6 @@ export function clampStep(raw: string | null): number {
   return Number.isFinite(n) && n >= 1 && n <= 20 ? n : GRID_STEP_DEFAULT;
 }
 
-/**
- * Cache-first temperature grid: serve the fresh local file, otherwise rebuild
- * from Open-Meteo (falling back to a stale file if the rebuild comes back empty).
- * Shared by this route and the smooth-field renderer (./field/route.ts).
- */
-const buildFlight = createSingleFlight<TempPayload>(60_000);
-let lastIncomplete: { payload: TempPayload; at: number } | null = null;
-
 /** The last complete grid on disk, however old (fallback while upstream is failing). */
 async function readCompleteStale(step: number): Promise<TempPayload | null> {
   try {
@@ -234,29 +232,20 @@ async function readCompleteStale(step: number): Promise<TempPayload | null> {
 }
 
 /**
- * Temperature grid for `step`. Only complete grids (every batch succeeded) are cached.
- * When a build is partial, the last complete grid is served instead; with none on disk
- * the partial grid is returned (flagged complete: false) and kept in memory briefly so
- * concurrent tile renders don't re-fetch it.
+ * Temperature grid for `step`, shared by this route and the field renderers. Only
+ * complete grids are cached. While something is available to show (the last complete
+ * grid, or the last partial build) it is returned at once and the rebuild runs in the
+ * background, so a rate-limited Open-Meteo never holds a request open (see ./serve.ts).
  */
-export async function getTemperaturePayload(step: number): Promise<TempPayload> {
-  const cached = await readCache(step);
-  if (cached) return cached;
-  if (lastIncomplete && lastIncomplete.payload.meta.step === step && Date.now() - lastIncomplete.at < INCOMPLETE_TTL_MS) {
-    return (await readCompleteStale(step)) ?? lastIncomplete.payload;
-  }
-
-  return buildFlight(String(step), async () => {
-    const payload = await build(step);
-    if (payload.meta.complete) {
-      lastIncomplete = null;
-      await writeCache(step, payload);
-      return payload;
-    }
-    lastIncomplete = { payload, at: Date.now() };
-    return (await readCompleteStale(step)) ?? payload;
-  });
-}
+export const getTemperaturePayload = createGridServer<TempPayload>({
+  readFresh: readCache,
+  readStale: readCompleteStale,
+  build,
+  write: writeCache,
+  incompleteTtlMs: INCOMPLETE_TTL_MS,
+  failTtlMs: 60_000,
+  onBackgroundError: (e) => console.warn('[OSIRIS] temperature: background rebuild failed:', String(e)),
+});
 
 export async function GET(req: Request) {
   const step = clampStep(new URL(req.url).searchParams.get('step'));
