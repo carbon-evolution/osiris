@@ -1,5 +1,6 @@
 import { getTemperaturePayload } from '../route';
 import { isDomainComplete } from '../serve';
+import { fetchCoralTemp, fetchModisLst, fetchOisst, type Raster } from './rasters';
 import type { Domain, FieldPoint } from './render';
 
 /**
@@ -29,6 +30,31 @@ export interface TempSource {
 }
 
 export const SOURCES: TempSource[] = [
+  // ── High-resolution gridded (#115) ──
+  {
+    id: 'noaa-coraltemp',
+    label: 'NOAA Coral Reef Watch CoralTemp (5 km daily SST)',
+    agency: 'NOAA NESDIS Coral Reef Watch / CoastWatch (ERDDAP)',
+    country: 'USA',
+    domains: ['ocean'],
+    kind: 'grid',
+    requiresKey: false,
+    status: 'live',
+    url: 'https://coastwatch.noaa.gov/erddap/griddap/noaacrwsstDaily.html',
+    note: 'Default sea source. Gap-free satellite SST, drawn at 0.5° (no interpolation); ~1-2 day lag. Falls back to Open-Meteo.',
+  },
+  {
+    id: 'nasa-modis-lst',
+    label: 'NASA MODIS Aqua land surface temperature (8-day, day)',
+    agency: 'NASA EOSDIS GIBS',
+    country: 'USA',
+    domains: ['land'],
+    kind: 'raster',
+    requiresKey: false,
+    status: 'live',
+    url: 'https://gibs.earthdata.nasa.gov/',
+    note: 'Daytime ground (skin) temperature, 0.25°, decoded to °C via the GIBS colormap. Gaps where cloud/polar night persist all 8 days.',
+  },
   // ── Live, free, keyless, grid-compatible (used by the field renderer) ──
   {
     id: 'open-meteo',
@@ -198,7 +224,28 @@ export function sourceById(id: string): TempSource | undefined {
 
 /** Default live source for a domain. */
 export function defaultSource(domain: Domain): string {
-  return domain === 'ocean' ? 'open-meteo' : 'open-meteo';
+  return domain === 'ocean' ? 'noaa-coraltemp' : 'open-meteo';
+}
+
+/** Gridded sources drawn directly as rasters (no IDW), with what to use if they fail. */
+const RASTER_SOURCES: Record<string, { fetch: () => Promise<Raster>; fallback?: string }> = {
+  'noaa-coraltemp': { fetch: fetchCoralTemp, fallback: 'open-meteo' },
+  'noaa-oisst': { fetch: fetchOisst },
+  'nasa-modis-lst': { fetch: fetchModisLst },
+};
+
+export function isRasterSource(source: string): boolean {
+  return Object.hasOwn(RASTER_SOURCES, source);
+}
+
+export function rasterFallback(source: string): string | undefined {
+  return isRasterSource(source) ? RASTER_SOURCES[source].fallback : undefined;
+}
+
+/** The gridded field of a raster source (throws if the upstream fails). */
+export function getDomainRaster(source: string): Promise<Raster> {
+  if (!isRasterSource(source)) throw new Error(`not a raster source: ${source}`);
+  return RASTER_SOURCES[source].fetch();
 }
 
 /** Resolve a requested source id to a live one valid for the domain (else the default). */

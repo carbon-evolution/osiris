@@ -3,8 +3,9 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { clampStep } from '../route';
 import { landMask } from './mask';
-import { buildRGBA, domainAlpha, LAT_BOT, LAT_TOP, mercatorRowLats, rampFor, type Domain } from './render';
-import { getDomainPoints, resolveSource } from './sources';
+import { buildRGBA, colorRamp, domainAlpha, LAT_BOT, LAT_TOP, mercatorRowLats, rampFor, type Domain } from './render';
+import { sampleRaster, type Raster } from './rasters';
+import { getDomainPoints, getDomainRaster, isRasterSource, rasterFallback, resolveSource } from './sources';
 
 export const dynamic = 'force-dynamic';
 
@@ -26,54 +27,40 @@ const BLUR = 6;
 const TTL_MS = 6 * 60 * 60 * 1000;
 const CACHE_DIR = path.join(process.cwd(), '.cache');
 
-/**
- * Full-resolution NOAA OISST render, straight from ERDDAP as a colored transparentPng
- * (native 0.25°, land transparent, BlueWhiteRed diverging palette). This is the same
- * technique Climate Reanalyzer / earth.nullschool use — a server-rendered raster at
- * native resolution — so it shows real eddies, currents and fronts, not a smoothed
- * blob. Clipped to ±LAT_TOP° to match the maplibre image quad.
- */
 type Proj = 'geo' | 'merc';
 
-async function erddapOisstPng(proj: Proj): Promise<Buffer> {
-  const q = `sst[(last)][(0.0)][(-${LAT_TOP - 0.125}):(${LAT_TOP - 0.125})][(-179.875):(179.875)]`;
-  const url =
-    `https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21Agg_LonPM180.transparentPng?${encodeURIComponent(q)}` +
-    `&.draw=surface&.vars=${encodeURIComponent('longitude|latitude|sst')}` +
-    `&.colorBar=${encodeURIComponent('BlueWhiteRed|||-2|40|')}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(25000), headers: { 'User-Agent': 'OSIRIS/4.2' } });
-  if (!res.ok) throw new Error(`ERDDAP transparentPng ${res.status}`);
-  const png = Buffer.from(await res.arrayBuffer());
-
-  const src = await sharp(png).ensureAlpha().resize(OUT_W, OUT_H, { fit: 'fill' }).raw().toBuffer();
+/**
+ * Draw a gridded source (#115) straight onto the output raster: bilinear sample per
+ * pixel, coloured by the domain's scale, hard-clipped to the 50 m coastline. No IDW and
+ * no blur, so real structure (currents, eddies, deserts, mountain ranges) survives.
+ * Pixels with no data within reach stay transparent.
+ */
+async function renderRaster(r: Raster, domain: Domain, proj: Proj): Promise<Buffer> {
   const rowLat = proj === 'merc' ? mercatorRowLats(OUT_H, LAT_TOP) : undefined;
-
-  let out: Buffer;
-  if (rowLat) {
-    // ERDDAP is equirectangular (linear lat, north-up); reproject rows to Web-Mercator.
-    const srcTop = LAT_TOP - 0.125;
-    const span = 2 * srcTop;
-    out = Buffer.alloc(OUT_W * OUT_H * 4);
-    for (let y = 0; y < OUT_H; y++) {
-      let sr = Math.round(((srcTop - rowLat[y]) / span) * (OUT_H - 1));
-      if (sr < 0) sr = 0;
-      else if (sr > OUT_H - 1) sr = OUT_H - 1;
-      src.copy(out, y * OUT_W * 4, sr * OUT_W * 4, (sr + 1) * OUT_W * 4);
-    }
-  } else {
-    out = src;
-  }
-
-  // Re-clip ERDDAP's native 0.25° land cutout to OSIRIS's 50m coastline.
   const mask = await landMask(OUT_W, OUT_H, LAT_TOP, LAT_BOT, rowLat);
-  for (let i = 0; i < mask.length; i++) {
-    if (mask[i] === 1) out[i * 4 + 3] = 0;
+  const ramp = rampFor(domain);
+  const wantLand = domain === 'land';
+  const out = Buffer.alloc(OUT_W * OUT_H * 4);
+  for (let y = 0; y < OUT_H; y++) {
+    const lat = rowLat ? rowLat[y] : LAT_TOP - ((y + 0.5) / OUT_H) * (LAT_TOP - LAT_BOT);
+    for (let x = 0; x < OUT_W; x++) {
+      const i = y * OUT_W + x;
+      if ((mask[i] === 1) !== wantLand) continue;
+      const t = sampleRaster(r, lat, -180 + ((x + 0.5) / OUT_W) * 360);
+      if (Number.isNaN(t)) continue;
+      const [cr, cg, cb] = colorRamp(t, ramp);
+      const o = i * 4;
+      out[o] = cr;
+      out[o + 1] = cg;
+      out[o + 2] = cb;
+      out[o + 3] = 235;
+    }
   }
   return sharp(out, { raw: { width: OUT_W, height: OUT_H, channels: 4 } }).png().toBuffer();
 }
 
 function cacheFile(domain: Domain, source: string, step: number, proj: Proj): string {
-  return path.join(CACHE_DIR, `temperature-field-v3-${domain}-${source}-${step}-${proj}.png` /* v3: land is daily mean on its own scale (#113) */);
+  return path.join(CACHE_DIR, `temperature-field-v4-${domain}-${source}-${step}-${proj}.png` /* v4: gridded sources + reference palettes (#115) */);
 }
 
 function parseDomain(raw: string | null): Domain {
@@ -100,9 +87,17 @@ export function renderFieldGeo(domain: Domain, source: string, step: number): Pr
 }
 
 async function render(domain: Domain, source: string, step: number, proj: Proj): Promise<Buffer> {
-  // NOAA OISST ocean: use the native-resolution server-rendered ERDDAP raster
-  // (real eddies/currents) instead of the coarse interpolation pipeline.
-  if (source === 'noaa-oisst' && domain === 'ocean') return erddapOisstPng(proj);
+  // Gridded sources are drawn directly (#115). CoralTemp falls back to Open-Meteo.
+  if (isRasterSource(source)) {
+    try {
+      return await renderRaster(await getDomainRaster(source), domain, proj);
+    } catch (error) {
+      const fallback = rasterFallback(source);
+      if (!fallback) throw error;
+      console.warn(`[OSIRIS] temperature: ${source} unavailable, using ${fallback}:`, String(error));
+      source = fallback;
+    }
+  }
 
   const points = await getDomainPoints(domain, source, step);
 

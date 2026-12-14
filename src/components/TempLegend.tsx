@@ -6,8 +6,8 @@ import { LAND_RAMP, rampGradient, SEA_RAMP, type Ramp } from '@/lib/temperatureR
 /**
  * OSIRIS — temperature colorbar legend.
  *
- * One bar per active scale: sea (NOAA ERDDAP BlueWhiteRed, −2…40 °C, current SST) and
- * land (−40…45 °C, today's daily mean). Stops come from src/lib/temperatureRamps.ts,
+ * One bar per active scale: sea (spectral, −2…32 °C) and land (UDEL-style, −40…50 °C:
+ * Open-Meteo daily mean air temperature and/or NASA MODIS daytime ground temperature). Stops come from src/lib/temperatureRamps.ts,
  * the same module the server renders with, so the legend always matches the map (#113).
  * A one-line hint points to the existing right-click point readout.
  */
@@ -37,8 +37,9 @@ function Bar({ label, ramp, ticks }: { label: string; ramp: Ramp; ticks: number[
   );
 }
 
-export default function TempLegend({ sea, land }: { sea: boolean; land: boolean }) {
-  if (!sea && !land) return null;
+export default function TempLegend({ sea, land, landSurface = false }: { sea: boolean; land: boolean; landSurface?: boolean }) {
+  if (!sea && !land && !landSurface) return null;
+  const landLabel = land && landSurface ? 'LAND (AIR / GROUND) · °C' : landSurface ? 'LAND SURFACE (DAYTIME) · °C' : "LAND AIR · TODAY'S MEAN · °C";
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -48,8 +49,8 @@ export default function TempLegend({ sea, land }: { sea: boolean; land: boolean 
       className="glass-panel px-3 py-2 pointer-events-auto select-none"
       style={{ width: 220 }}
     >
-      {sea && <Bar label="SEA TEMPERATURE · °C" ramp={SEA_RAMP} ticks={[0, 10, 20, 30, 40]} />}
-      {land && <Bar label="LAND · TODAY'S MEAN · °C" ramp={LAND_RAMP} ticks={[-40, -20, 0, 20, 40]} />}
+      {sea && <Bar label="SEA SURFACE · °C" ramp={SEA_RAMP} ticks={[0, 10, 20, 30]} />}
+      {(land || landSurface) && <Bar label={landLabel} ramp={LAND_RAMP} ticks={[-40, -20, 0, 20, 40]} />}
       <div className="mt-1 text-[8px] font-mono tracking-wide text-[var(--text-muted)]">
         Right-click the map for a point reading
       </div>
