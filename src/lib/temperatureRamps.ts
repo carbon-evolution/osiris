@@ -27,8 +27,10 @@ export const SEA_RAMP: Ramp = [
 ];
 
 /**
- * Land: in the style of the UDEL / NCAR climate maps (#115): blues below freezing, a
- * pale break at 0 °C, then yellow → orange → brown as it warms. −40…50 °C covers both
+ * Land: blues below freezing (UDEL / NCAR climate-map style), a pale break at 0 °C, then
+ * a warm side that keeps changing hue every few degrees, as NASA's LST maps do: pale
+ * yellow → yellow → gold → orange → red → crimson → maroon → near-black (#117). The
+ * earlier brown-only warm end made everything above ~25 °C look alike. −40…50 °C covers
  * air temperature (Open-Meteo) and daytime ground temperature (MODIS), which runs hot.
  */
 export const LAND_RAMP: Ramp = [
@@ -37,14 +39,16 @@ export const LAND_RAMP: Ramp = [
   [-20, [33, 113, 181]],
   [-10, [107, 174, 214]],
   [-2, [222, 235, 247]],
-  [2, [255, 247, 188]],
-  [8, [254, 220, 110]],
-  [14, [250, 180, 60]],
-  [20, [240, 130, 30]],
-  [26, [210, 85, 20]],
-  [32, [165, 50, 15]],
-  [40, [120, 25, 10]],
-  [50, [80, 10, 5]],
+  [2, [255, 250, 205]],
+  [8, [255, 237, 140]],
+  [14, [254, 217, 80]],
+  [20, [254, 178, 50]],
+  [25, [252, 134, 40]],
+  [30, [240, 80, 35]],
+  [35, [214, 30, 40]],
+  [40, [165, 0, 50]],
+  [45, [105, 0, 45]],
+  [50, [45, 0, 25]],
 ];
 
 /** Map a temperature (°C) to RGB on `ramp`, linear between stops, clamped at the ends. */

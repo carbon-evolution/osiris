@@ -83,6 +83,6 @@ describe('per-domain colour scales (#113, #115)', () => {
   it('rampGradient spans 0–100% from coldest to hottest', () => {
     const g = rampGradient(LAND_RAMP);
     expect(g.startsWith('linear-gradient(to right, rgb(5,20,60) 0.0%')).toBe(true);
-    expect(g.endsWith('rgb(80,10,5) 100.0%)')).toBe(true);
+    expect(g.endsWith('rgb(45,0,25) 100.0%)')).toBe(true);
   });
 });
