@@ -6,7 +6,7 @@ import { LAND_RAMP, rampGradient, SEA_RAMP, type Ramp } from '@/lib/temperatureR
 /**
  * OSIRIS — temperature colorbar legend.
  *
- * One bar per active scale: sea (spectral, −2…32 °C) and land (UDEL-style, −40…50 °C:
+ * One bar per active scale: sea (−2…33 °C, same colour family as land, #119) and land (UDEL-style, −40…50 °C:
  * Open-Meteo daily mean air temperature and/or NASA MODIS daytime ground temperature). Stops come from src/lib/temperatureRamps.ts,
  * the same module the server renders with, so the legend always matches the map (#113).
  * A one-line hint points to the existing right-click point readout.
