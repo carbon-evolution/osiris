@@ -6,6 +6,8 @@
  * continuous global temperature gradient. No I/O — unit-testable.
  */
 
+import { LAND_RAMP, rampColor, SEA_RAMP, type Ramp } from '@/lib/temperatureRamps';
+
 export interface FieldPoint {
   lng: number;
   lat: number;
@@ -35,46 +37,16 @@ export function mercatorRowLats(h: number, latMax = LAT_TOP): Float64Array {
   return out;
 }
 
-// Color ramp: temperature °C → RGB. NOAA ERDDAP `BlueWhiteRed` palette — the exact
-// gradient the OISST layer is server-rendered with — sampled from the ERDDAP colorbar
-// so the Open-Meteo sea/land fields match the OISST layer. Keyed evenly across −2…60 °C
-// (white midpoint ~19 °C) so warm ocean/land read yellow→gold→orange with red on the
-// hottest spots: navy → blue → cyan → white → yellow → orange → dark red, clamped at ends.
-const RAMP: [number, [number, number, number]][] = [
-  [-2, [0, 0, 110]],
-  [1, [0, 0, 137]],
-  [4, [0, 0, 191]],
-  [7, [0, 32, 236]],
-  [10, [0, 111, 255]],
-  [13, [19, 213, 255]],
-  [16, [92, 249, 255]],
-  [19, [209, 255, 255]],
-  [22, [255, 255, 183]],
-  [25, [255, 243, 78]],
-  [28, [255, 203, 0]],
-  [31, [255, 91, 0]],
-  [34, [227, 23, 0]],
-  [37, [181, 0, 0]],
-  [40, [140, 0, 0]],
-];
+// Colour scales live in src/lib/temperatureRamps.ts, shared with the legend: sea uses
+// NOAA ERDDAP BlueWhiteRed (−2…40 °C, matches the OISST layer); land −40…45 °C (#113).
+/** Map a temperature (°C) to an RGB triple via `ramp` (sea by default), clamped at the ends. */
+export function colorRamp(t: number, ramp: Ramp = SEA_RAMP): [number, number, number] {
+  return rampColor(t, ramp);
+}
 
-/** Map a temperature (°C) to an RGB triple via the ramp (clamped at the ends). */
-export function colorRamp(t: number): [number, number, number] {
-  if (t <= RAMP[0][0]) return RAMP[0][1];
-  if (t >= RAMP[RAMP.length - 1][0]) return RAMP[RAMP.length - 1][1];
-  for (let i = 0; i < RAMP.length - 1; i++) {
-    const [t0, c0] = RAMP[i];
-    const [t1, c1] = RAMP[i + 1];
-    if (t >= t0 && t <= t1) {
-      const f = (t - t0) / (t1 - t0);
-      return [
-        Math.round(c0[0] + (c1[0] - c0[0]) * f),
-        Math.round(c0[1] + (c1[1] - c0[1]) * f),
-        Math.round(c0[2] + (c1[2] - c0[2]) * f),
-      ];
-    }
-  }
-  return RAMP[RAMP.length - 1][1];
+/** The colour scale a domain's field is painted with. */
+export function rampFor(domain: Domain): Ramp {
+  return domain === 'land' ? LAND_RAMP : SEA_RAMP;
 }
 
 /** Shortest signed longitude difference in degrees, accounting for ±180 wrap. */
@@ -117,11 +89,19 @@ export function interpolateField(points: FieldPoint[], w: number, h: number, pow
 }
 
 /** Render the interpolated field to an RGBA byte buffer (row-major, row 0 = north). */
-export function buildRGBA(points: FieldPoint[], w: number, h: number, alpha = 215, power = 2, rowLat?: Float64Array): Uint8Array {
+export function buildRGBA(
+  points: FieldPoint[],
+  w: number,
+  h: number,
+  alpha = 215,
+  power = 2,
+  rowLat?: Float64Array,
+  ramp: Ramp = SEA_RAMP,
+): Uint8Array {
   const temps = interpolateField(points, w, h, power, rowLat);
   const rgba = new Uint8Array(w * h * 4);
   for (let i = 0; i < temps.length; i++) {
-    const [r, g, b] = colorRamp(temps[i]);
+    const [r, g, b] = colorRamp(temps[i], ramp);
     const o = i * 4;
     rgba[o] = r;
     rgba[o + 1] = g;
@@ -164,7 +144,7 @@ export function buildRGBADomain(
       rgba[o + 3] = 0; // outside this domain → transparent
       continue;
     }
-    const [r, g, b] = colorRamp(temps[i]);
+    const [r, g, b] = colorRamp(temps[i], rampFor(domain));
     rgba[o] = r;
     rgba[o + 1] = g;
     rgba[o + 2] = b;

@@ -89,7 +89,7 @@ const getLayerGroups = (theme: 'core' | 'ghost'): LayerGroup[] => {
       { key: 'weather', label: 'Severe Weather', icon: CloudLightning, color: '#7E57C2', dataKey: 'weather_events' },
       { key: 'temperature_sea', label: 'Sea Temp · Open-Meteo', icon: Waves, color: '#26C6DA', dataKey: '' },
       { key: 'temperature_sea_oisst', label: 'Sea Temp · NOAA OISST', icon: Waves, color: '#0288D1', dataKey: '' },
-      { key: 'temperature_land', label: 'Land Temp · Open-Meteo', icon: Thermometer, color: '#FF7043', dataKey: '' },
+      { key: 'temperature_land', label: 'Land Temp (daily mean) · Open-Meteo', icon: Thermometer, color: '#FF7043', dataKey: '' },
       { key: 'buoy_temps', label: 'Buoy Temps · NOAA NDBC', icon: Anchor, color: '#26C6DA', dataKey: 'buoys' },
     ],
   },

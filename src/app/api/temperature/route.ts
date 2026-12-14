@@ -55,6 +55,8 @@ type TempPayload = {
     /** Per domain (#111): a land grid is usable when only ocean batches failed, and vice versa. */
     landComplete?: boolean;
     oceanComplete?: boolean;
+    /** What the values are: land = today's daily mean (local day), sea = current SST. */
+    variables?: { land: string; ocean: string };
     gibs: { date: string; sstUrl: string; lstUrl: string };
   };
 };
@@ -68,7 +70,8 @@ function loadLand(): Promise<LandFC> {
 }
 
 function cacheFile(step: number): string {
-  return path.join(CACHE_DIR, `temperature-grid-${step}.json`);
+  // v2: land is today's daily mean, not the instantaneous reading (#113).
+  return path.join(CACHE_DIR, `temperature-grid-v2-${step}.json`);
 }
 
 async function readCache(step: number): Promise<TempPayload | null> {
@@ -108,13 +111,37 @@ async function resolveGibsDate(): Promise<string> {
   return utcDateString(2); // sensible fallback
 }
 
-type OmResult = { current?: Record<string, number | null> };
+type OmResult = {
+  current?: Record<string, number | null>;
+  daily?: Record<string, (number | null)[] | undefined>;
+};
+
+/**
+ * Which Open-Meteo variable to read: `current` (instantaneous) or `daily` (today's
+ * value in each location's own time zone, so the map isn't split by day and night).
+ */
+export type OmVar = { kind: 'current' | 'daily'; name: string };
+
+/** Land: today's mean 2 m air temperature (#113). Sea: current SST (changes slowly). */
+export const LAND_VAR: OmVar = { kind: 'daily', name: 'temperature_2m_mean' };
+export const SEA_VAR: OmVar = { kind: 'current', name: 'sea_surface_temperature' };
+
+/** Query string for one variable (without coordinates). */
+export function omQuery(v: OmVar): string {
+  return v.kind === 'daily' ? `daily=${v.name}&timezone=auto&forecast_days=1` : `current=${v.name}`;
+}
+
+/** The value of `v` in one location's response, or null. */
+export function omPick(r: OmResult | undefined, v: OmVar): number | null {
+  const raw = v.kind === 'daily' ? r?.daily?.[v.name]?.[0] : r?.current?.[v.name];
+  return typeof raw === 'number' && Number.isFinite(raw) ? raw : null;
+}
 
 /** Fetch one batch of coordinates from an Open-Meteo endpoint; returns temp per input index (null if missing). */
-async function fetchBatch(baseUrl: string, field: string, pts: ClassifiedPoint[]): Promise<(number | null)[]> {
+async function fetchBatch(baseUrl: string, field: OmVar, pts: ClassifiedPoint[]): Promise<(number | null)[]> {
   const lat = pts.map((p) => p.lat).join(',');
   const lng = pts.map((p) => p.lng).join(',');
-  const url = `${baseUrl}?latitude=${lat}&longitude=${lng}&current=${field}`;
+  const url = `${baseUrl}?latitude=${lat}&longitude=${lng}&${omQuery(field)}`;
   await omLimiter(pts.length);
   const res = await fetchWithRetry(() => fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) }), {
     attempts: 4,
@@ -123,10 +150,7 @@ async function fetchBatch(baseUrl: string, field: string, pts: ClassifiedPoint[]
   if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
   const json = (await res.json()) as OmResult | OmResult[];
   const arr = Array.isArray(json) ? json : [json];
-  return pts.map((_, i) => {
-    const v = arr[i]?.current?.[field];
-    return typeof v === 'number' && Number.isFinite(v) ? v : null;
-  });
+  return pts.map((_, i) => omPick(arr[i], field));
 }
 
 /** Run async tasks with bounded concurrency. */
@@ -146,7 +170,7 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>
 export async function fetchTemps(
   points: ClassifiedPoint[],
   baseUrl: string,
-  field: string,
+  field: OmVar,
   fetchBatchFn: typeof fetchBatch = fetchBatch,
 ): Promise<{ features: TempFeature[]; failedBatches: number }> {
   const batches = chunk(points, BATCH);
@@ -157,7 +181,7 @@ export async function fetchTemps(
       return batch.map((p, i) => ({ p, temp: temps[i] }));
     } catch (error) {
       failedBatches++;
-      console.warn(`[OSIRIS] temperature: ${field} batch failed after retries:`, String(error));
+      console.warn(`[OSIRIS] temperature: ${field.name} batch failed after retries:`, String(error));
       return batch.map((p) => ({ p, temp: null as number | null }));
     }
   });
@@ -183,8 +207,8 @@ async function build(step: number): Promise<TempPayload> {
   const oceanPts = classified.filter((p) => p.kind === 'ocean');
 
   const [land_, ocean_, gibsDate] = await Promise.all([
-    fetchTemps(landPts, 'https://api.open-meteo.com/v1/forecast', 'temperature_2m'),
-    fetchTemps(oceanPts, 'https://marine-api.open-meteo.com/v1/marine', 'sea_surface_temperature'),
+    fetchTemps(landPts, 'https://api.open-meteo.com/v1/forecast', LAND_VAR),
+    fetchTemps(oceanPts, 'https://marine-api.open-meteo.com/v1/marine', SEA_VAR),
     resolveGibsDate(),
   ]);
 
@@ -206,6 +230,7 @@ async function build(step: number): Promise<TempPayload> {
       failedBatches,
       landComplete: land_.failedBatches === 0,
       oceanComplete: ocean_.failedBatches === 0,
+      variables: { land: `daily ${LAND_VAR.name} (local day)`, ocean: `current ${SEA_VAR.name}` },
       // Tiles served through the local proxy/cache (see ./tile/route.ts), not GIBS directly.
       gibs: {
         date: gibsDate,
