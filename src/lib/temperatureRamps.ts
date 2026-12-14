@@ -8,22 +8,27 @@ export type RampStop = [number, [number, number, number]];
 export type Ramp = readonly RampStop[];
 
 /**
- * Sea: a spectral scale in the style of ESA CCI SST maps (#115): violet-blue polar
- * water → teal → green → pale yellow at ~18 °C → orange → red → deep crimson in the
- * warm pool, −2…32 °C (ocean SST rarely leaves that range).
+ * Sea: the same colour family as land (#119), so both layers read as one map: blues
+ * for cold water, a pale band, then yellow → gold → orange → red → crimson → maroon.
+ * Ocean SST spans much less than land, and the tropics only ~24–31 °C, so the warm
+ * stops sit 1.5–2 °C apart: the warm pool, the tropics and the subtropics each get
+ * their own colour instead of one crimson band. −2…33 °C.
  */
 export const SEA_RAMP: Ramp = [
-  [-2, [94, 79, 162]],
-  [2, [50, 136, 189]],
-  [6, [102, 194, 165]],
-  [10, [171, 221, 164]],
-  [14, [230, 245, 152]],
-  [18, [255, 255, 191]],
-  [21, [254, 224, 139]],
-  [24, [253, 174, 97]],
-  [27, [244, 109, 67]],
-  [29, [213, 62, 79]],
-  [32, [158, 1, 66]],
+  [-2, [8, 48, 107]],
+  [3, [33, 113, 181]],
+  [8, [107, 174, 214]],
+  [12, [198, 219, 239]],
+  [15, [255, 250, 205]],
+  [18, [255, 237, 140]],
+  [21, [254, 217, 80]],
+  [23, [254, 178, 50]],
+  [25, [252, 134, 40]],
+  [27, [240, 80, 35]],
+  [28.5, [214, 30, 40]],
+  [30, [165, 0, 50]],
+  [31.5, [105, 0, 45]],
+  [33, [45, 0, 25]],
 ];
 
 /**

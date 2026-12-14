@@ -66,7 +66,7 @@ async function renderRaster(r: Raster, domain: Domain, proj: Proj): Promise<Buff
 }
 
 function cacheFile(domain: Domain, source: string, step: number, proj: Proj): string {
-  return path.join(CACHE_DIR, `temperature-field-v5-${domain}-${source}-${step}-${proj}.png` /* v5: gap-filled LST, smoothing, warm scale (#117) */);
+  return path.join(CACHE_DIR, `temperature-field-v6-${domain}-${source}-${step}-${proj}.png` /* v6: sea uses the land colour family (#119) */);
 }
 
 function parseDomain(raw: string | null): Domain {
