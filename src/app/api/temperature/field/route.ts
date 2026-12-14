@@ -3,7 +3,7 @@ import path from 'node:path';
 import sharp from 'sharp';
 import { clampStep } from '../route';
 import { landMask } from './mask';
-import { buildRGBA, domainAlpha, LAT_BOT, LAT_TOP, mercatorRowLats, type Domain } from './render';
+import { buildRGBA, domainAlpha, LAT_BOT, LAT_TOP, mercatorRowLats, rampFor, type Domain } from './render';
 import { getDomainPoints, resolveSource } from './sources';
 
 export const dynamic = 'force-dynamic';
@@ -73,7 +73,7 @@ async function erddapOisstPng(proj: Proj): Promise<Buffer> {
 }
 
 function cacheFile(domain: Domain, source: string, step: number, proj: Proj): string {
-  return path.join(CACHE_DIR, `temperature-field-v2-${domain}-${source}-${step}-${proj}.png` /* v2: see #109 */);
+  return path.join(CACHE_DIR, `temperature-field-v3-${domain}-${source}-${step}-${proj}.png` /* v3: land is daily mean on its own scale (#113) */);
 }
 
 function parseDomain(raw: string | null): Domain {
@@ -112,7 +112,7 @@ async function render(domain: Domain, source: string, step: number, proj: Proj):
 
   // 1. Interpolate + color the WHOLE globe (no masking yet) so the blur mixes only
   //    valid colors — no black fringe bleeding in from off-domain pixels.
-  const colorRgba = buildRGBA(points, INTERP_W, INTERP_H, 255, 2, rowLatInterp);
+  const colorRgba = buildRGBA(points, INTERP_W, INTERP_H, 255, 2, rowLatInterp, rampFor(domain));
 
   // 2. Upscale + blur for a smooth gradient, then drop the (now-feathered) alpha.
   //    (Both INTERP and OUT are mercator-uniform over ±LAT_TOP, so a linear resize is exact.)

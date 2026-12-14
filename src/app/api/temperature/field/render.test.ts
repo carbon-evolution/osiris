@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { buildRGBA, colorRamp, interpolateField, lngDelta, type FieldPoint } from './render';
+import { buildRGBA, colorRamp, interpolateField, lngDelta, rampFor, type FieldPoint } from './render';
+import { LAND_RAMP, rampGradient, SEA_RAMP } from '@/lib/temperatureRamps';
 
 describe('colorRamp', () => {
   it('clamps below and above the ramp', () => {
@@ -46,5 +47,35 @@ describe('buildRGBA', () => {
     const buf = buildRGBA([{ lng: 0, lat: 0, temp: 20 }], 4, 2, 200);
     expect(buf.length).toBe(4 * 2 * 4);
     expect(buf[3]).toBe(200);
+  });
+});
+
+describe('per-domain colour scales (#113)', () => {
+  it('land uses its own −40…45 °C scale; sea keeps BlueWhiteRed', () => {
+    expect(rampFor('ocean')).toBe(SEA_RAMP);
+    expect(rampFor('land')).toBe(LAND_RAMP);
+    expect(LAND_RAMP[0][0]).toBe(-40);
+    expect(LAND_RAMP[LAND_RAMP.length - 1][0]).toBe(45);
+  });
+
+  it('separates cold land temperatures the sea scale collapses to navy', () => {
+    const sea = [-30, -10, -3].map((t) => colorRamp(t, SEA_RAMP));
+    expect(new Set(sea.map(String)).size).toBe(1); // all clamped to the same navy
+    const land = [-30, -10, -3].map((t) => colorRamp(t, LAND_RAMP));
+    expect(new Set(land.map(String)).size).toBe(3);
+  });
+
+  it('buildRGBA paints with the ramp it is given', () => {
+    const pts = [{ lng: 0, lat: 0, temp: -30 }];
+    const sea = buildRGBA(pts, 2, 1, 255, 2, undefined, SEA_RAMP);
+    const land = buildRGBA(pts, 2, 1, 255, 2, undefined, LAND_RAMP);
+    expect([...sea.slice(0, 3)]).toEqual([0, 0, 110]);
+    expect([...land.slice(0, 3)]).toEqual(colorRamp(-30, LAND_RAMP));
+  });
+
+  it('rampGradient spans 0–100% from coldest to hottest', () => {
+    const g = rampGradient(LAND_RAMP);
+    expect(g.startsWith('linear-gradient(to right, rgb(110,0,130) 0.0%')).toBe(true);
+    expect(g.endsWith('rgb(110,0,20) 100.0%)')).toBe(true);
   });
 });

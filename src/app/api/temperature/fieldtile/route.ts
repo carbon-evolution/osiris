@@ -34,7 +34,7 @@ const memCache = new Map<string, { buf: Buffer; t: number }>();
 const renderFlight = createSingleFlight<Buffer>(2 * 60 * 1000);
 
 function mercFile(domain: Domain, source: string, step: number): string {
-  return path.join(CACHE_DIR, `temperature-merc-v2-${domain}-${source}-${step}.png` /* v2: pre-#109 files may hold partial-grid renders */);
+  return path.join(CACHE_DIR, `temperature-merc-v3-${domain}-${source}-${step}.png` /* v3: land daily mean + land scale (#113); v2 and older may hold partial grids (#109) */);
 }
 
 /** Get the Web-Mercator world raster (RGBA, MERC×MERC) — memory cache → disk → render. */

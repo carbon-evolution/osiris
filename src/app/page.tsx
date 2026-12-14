@@ -1056,7 +1056,10 @@ export default function Dashboard() {
       {/* ── TEMPERATURE COLORBAR LEGEND (shown while any temp layer is active) ── */}
       {!isMobile && (
         <div className="absolute top-16 right-6 z-[200] flex flex-col gap-2">
-          <TempLegend active={!!(activeLayers.temperature_sea || activeLayers.temperature_sea_oisst || activeLayers.temperature_land)} />
+          <TempLegend
+            sea={!!(activeLayers.temperature_sea || activeLayers.temperature_sea_oisst)}
+            land={!!activeLayers.temperature_land}
+          />
           <VesselLegend active={!!activeLayers.maritime} shipCount={(data.maritime_ships || []).length} />
         </div>
       )}
