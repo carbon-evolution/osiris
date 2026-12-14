@@ -73,7 +73,7 @@ async function erddapOisstPng(proj: Proj): Promise<Buffer> {
 }
 
 function cacheFile(domain: Domain, source: string, step: number, proj: Proj): string {
-  return path.join(CACHE_DIR, `temperature-field-${domain}-${source}-${step}-${proj}.png`);
+  return path.join(CACHE_DIR, `temperature-field-v2-${domain}-${source}-${step}-${proj}.png` /* v2: see #109 */);
 }
 
 function parseDomain(raw: string | null): Domain {

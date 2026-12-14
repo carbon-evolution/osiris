@@ -211,6 +211,12 @@ export function resolveSource(domain: Domain, requested: string | null): string 
 
 async function fromOpenMeteo(domain: Domain, step: number): Promise<FieldPoint[]> {
   const payload = await getTemperaturePayload(step);
+  // A partial grid (some Open-Meteo batches failed) would be interpolated across the
+  // missing regions and paint e.g. the tropics with Southern-Ocean values (#109).
+  // Refuse it: the tile fails (transparent) and is retried, instead of showing wrong colours.
+  if (payload.meta.complete === false) {
+    throw new Error(`temperature grid incomplete (${payload.meta.failedBatches ?? '?'} Open-Meteo batches failed)`);
+  }
   const want = domain === 'land' ? 'land' : 'ocean';
   return payload.features
     .filter((f) => f.properties.kind === want)
