@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { buildGrid, chunk, classifyPoints, gibsTileUrl, utcDateString, type ClassifiedPoint, type LandFC } from './grid';
+import { createCostLimiter, createSingleFlight, fetchWithRetry } from './fetching';
 
 export const dynamic = 'force-dynamic';
 
@@ -17,7 +18,13 @@ export const dynamic = 'force-dynamic';
 const GRID_STEP_DEFAULT = 5; // degrees — see design spec (free-tier budget)
 const TTL_MS = 6 * 60 * 60 * 1000; // 6h
 const BATCH = 100; // coords per Open-Meteo request
-const CONCURRENCY = 6; // parallel Open-Meteo requests
+const CONCURRENCY = 2; // parallel Open-Meteo requests (6 drew HTTP 429s)
+const INCOMPLETE_TTL_MS = 5 * 60 * 1000; // re-try a partial grid at most this often
+// Open-Meteo free tier: each location costs 1, 600 per 60 s window (X-RateLimit-* headers).
+// Both the forecast (land) and marine (ocean) calls draw from one budget, kept a bit
+// under the limit. A full 5° grid (~2,400 points) therefore takes ~4-5 minutes to build.
+const OM_BUDGET_PER_MIN = 540;
+const omLimiter = createCostLimiter(OM_BUDGET_PER_MIN, 60_000);
 const FETCH_TIMEOUT = 15000;
 
 const GIBS_SST = 'GHRSST_L4_MUR_Sea_Surface_Temperature'; // used only to probe latest available date
@@ -41,6 +48,9 @@ type TempPayload = {
     tempMax: number | null;
     generatedAt: string;
     cached: boolean;
+    /** True only when every Open-Meteo batch succeeded. Partial grids are never cached. */
+    complete?: boolean;
+    failedBatches?: number;
     gibs: { date: string; sstUrl: string; lstUrl: string };
   };
 };
@@ -61,6 +71,7 @@ async function readCache(step: number): Promise<TempPayload | null> {
   try {
     const raw = await fs.readFile(cacheFile(step), 'utf8');
     const payload = JSON.parse(raw) as TempPayload;
+    if (payload.meta.complete !== true) return null; // partial or pre-#109 cache file
     const age = Date.now() - new Date(payload.meta.generatedAt).getTime();
     if (age < TTL_MS) return { ...payload, meta: { ...payload.meta, cached: true } };
     return null;
@@ -100,7 +111,11 @@ async function fetchBatch(baseUrl: string, field: string, pts: ClassifiedPoint[]
   const lat = pts.map((p) => p.lat).join(',');
   const lng = pts.map((p) => p.lng).join(',');
   const url = `${baseUrl}?latitude=${lat}&longitude=${lng}&current=${field}`;
-  const res = await fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) });
+  await omLimiter(pts.length);
+  const res = await fetchWithRetry(() => fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) }), {
+    attempts: 4,
+    maxDelayMs: 65_000, // a 429 can mean "wait for the next 60 s window"
+  });
   if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
   const json = (await res.json()) as OmResult | OmResult[];
   const arr = Array.isArray(json) ? json : [json];
@@ -124,13 +139,21 @@ async function pool<T, R>(items: T[], limit: number, fn: (item: T) => Promise<R>
   return results;
 }
 
-async function fetchTemps(points: ClassifiedPoint[], baseUrl: string, field: string): Promise<TempFeature[]> {
+export async function fetchTemps(
+  points: ClassifiedPoint[],
+  baseUrl: string,
+  field: string,
+  fetchBatchFn: typeof fetchBatch = fetchBatch,
+): Promise<{ features: TempFeature[]; failedBatches: number }> {
   const batches = chunk(points, BATCH);
+  let failedBatches = 0;
   const batchResults = await pool(batches, CONCURRENCY, async (batch) => {
     try {
-      const temps = await fetchBatch(baseUrl, field, batch);
+      const temps = await fetchBatchFn(baseUrl, field, batch);
       return batch.map((p, i) => ({ p, temp: temps[i] }));
-    } catch {
+    } catch (error) {
+      failedBatches++;
+      console.warn(`[OSIRIS] temperature: ${field} batch failed after retries:`, String(error));
       return batch.map((p) => ({ p, temp: null as number | null }));
     }
   });
@@ -146,7 +169,7 @@ async function fetchTemps(points: ClassifiedPoint[], baseUrl: string, field: str
       });
     }
   }
-  return features;
+  return { features, failedBatches };
 }
 
 async function build(step: number): Promise<TempPayload> {
@@ -155,13 +178,14 @@ async function build(step: number): Promise<TempPayload> {
   const landPts = classified.filter((p) => p.kind === 'land');
   const oceanPts = classified.filter((p) => p.kind === 'ocean');
 
-  const [landFeatures, oceanFeatures, gibsDate] = await Promise.all([
+  const [land_, ocean_, gibsDate] = await Promise.all([
     fetchTemps(landPts, 'https://api.open-meteo.com/v1/forecast', 'temperature_2m'),
     fetchTemps(oceanPts, 'https://marine-api.open-meteo.com/v1/marine', 'sea_surface_temperature'),
     resolveGibsDate(),
   ]);
 
-  const features = [...landFeatures, ...oceanFeatures];
+  const failedBatches = land_.failedBatches + ocean_.failedBatches;
+  const features = [...land_.features, ...ocean_.features];
   const temps = features.map((f) => f.properties.temp);
 
   return {
@@ -174,6 +198,8 @@ async function build(step: number): Promise<TempPayload> {
       tempMax: temps.length ? Math.max(...temps) : null,
       generatedAt: new Date().toISOString(),
       cached: false,
+      complete: failedBatches === 0,
+      failedBatches,
       // Tiles served through the local proxy/cache (see ./tile/route.ts), not GIBS directly.
       gibs: {
         date: gibsDate,
@@ -194,22 +220,42 @@ export function clampStep(raw: string | null): number {
  * from Open-Meteo (falling back to a stale file if the rebuild comes back empty).
  * Shared by this route and the smooth-field renderer (./field/route.ts).
  */
+const buildFlight = createSingleFlight<TempPayload>(60_000);
+let lastIncomplete: { payload: TempPayload; at: number } | null = null;
+
+/** The last complete grid on disk, however old (fallback while upstream is failing). */
+async function readCompleteStale(step: number): Promise<TempPayload | null> {
+  try {
+    const stale = JSON.parse(await fs.readFile(cacheFile(step), 'utf8')) as TempPayload;
+    return stale.meta.complete === true ? { ...stale, meta: { ...stale.meta, cached: true } } : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * Temperature grid for `step`. Only complete grids (every batch succeeded) are cached.
+ * When a build is partial, the last complete grid is served instead; with none on disk
+ * the partial grid is returned (flagged complete: false) and kept in memory briefly so
+ * concurrent tile renders don't re-fetch it.
+ */
 export async function getTemperaturePayload(step: number): Promise<TempPayload> {
   const cached = await readCache(step);
   if (cached) return cached;
-
-  const payload = await build(step);
-  if (payload.features.length === 0) {
-    try {
-      const stale = JSON.parse(await fs.readFile(cacheFile(step), 'utf8')) as TempPayload;
-      return { ...stale, meta: { ...stale.meta, cached: true } };
-    } catch {
-      /* no prior cache — return the (empty) payload */
-    }
-  } else {
-    await writeCache(step, payload);
+  if (lastIncomplete && lastIncomplete.payload.meta.step === step && Date.now() - lastIncomplete.at < INCOMPLETE_TTL_MS) {
+    return (await readCompleteStale(step)) ?? lastIncomplete.payload;
   }
-  return payload;
+
+  return buildFlight(String(step), async () => {
+    const payload = await build(step);
+    if (payload.meta.complete) {
+      lastIncomplete = null;
+      await writeCache(step, payload);
+      return payload;
+    }
+    lastIncomplete = { payload, at: Date.now() };
+    return (await readCompleteStale(step)) ?? payload;
+  });
 }
 
 export async function GET(req: Request) {

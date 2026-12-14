@@ -6,6 +6,7 @@ import { renderFieldGeo } from '../field/route';
 import { equirectToMercatorWorld } from '../field/mercator';
 import { resolveSource } from '../field/sources';
 import type { Domain } from '../field/render';
+import { createSingleFlight } from '../fetching';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,9 +29,12 @@ const CACHE_DIR = path.join(process.cwd(), '.cache');
 const PNG = { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600' };
 
 const memCache = new Map<string, { buf: Buffer; t: number }>();
+// One world render per key at a time; a failed render (upstream down, partial grid) is
+// remembered for 2 min so every tile on screen doesn't re-fetch it (#109).
+const renderFlight = createSingleFlight<Buffer>(2 * 60 * 1000);
 
 function mercFile(domain: Domain, source: string, step: number): string {
-  return path.join(CACHE_DIR, `temperature-merc-${domain}-${source}-${step}.png`);
+  return path.join(CACHE_DIR, `temperature-merc-v2-${domain}-${source}-${step}.png` /* v2: pre-#109 files may hold partial-grid renders */);
 }
 
 /** Get the Web-Mercator world raster (RGBA, MERC×MERC) — memory cache → disk → render. */
@@ -51,6 +55,10 @@ async function mercatorWorld(domain: Domain, source: string, step: number): Prom
     /* not cached */
   }
 
+  return renderFlight(key, () => renderWorld(key, domain, source, step, file));
+}
+
+async function renderWorld(key: string, domain: Domain, source: string, step: number, file: string): Promise<Buffer> {
   // Render the equirectangular field, then reproject to a Web-Mercator world square.
   const geoPng = await renderFieldGeo(domain, source, step);
   const { data, info } = await sharp(geoPng).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
