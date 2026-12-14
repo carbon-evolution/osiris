@@ -296,6 +296,7 @@ export default function Dashboard() {
     temperature_sea: false,
     temperature_sea_oisst: false,
     temperature_land: false,
+    temperature_land_lst: false,
     buoy_temps: false,
   });
   const [liveFeedUrl, setLiveFeedUrl] = useState<string | null>(null);
@@ -1059,6 +1060,7 @@ export default function Dashboard() {
           <TempLegend
             sea={!!(activeLayers.temperature_sea || activeLayers.temperature_sea_oisst)}
             land={!!activeLayers.temperature_land}
+            landSurface={!!activeLayers.temperature_land_lst}
           />
           <VesselLegend active={!!activeLayers.maritime} shipCount={(data.maritime_ships || []).length} />
         </div>

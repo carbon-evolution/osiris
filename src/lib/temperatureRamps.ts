@@ -8,48 +8,43 @@ export type RampStop = [number, [number, number, number]];
 export type Ramp = readonly RampStop[];
 
 /**
- * Sea: NOAA ERDDAP `BlueWhiteRed`, the palette the OISST layer is server-rendered with,
- * keyed −2…40 °C (white ~19 °C) so the Open-Meteo sea field matches the OISST layer.
+ * Sea: a spectral scale in the style of ESA CCI SST maps (#115): violet-blue polar
+ * water → teal → green → pale yellow at ~18 °C → orange → red → deep crimson in the
+ * warm pool, −2…32 °C (ocean SST rarely leaves that range).
  */
 export const SEA_RAMP: Ramp = [
-  [-2, [0, 0, 110]],
-  [1, [0, 0, 137]],
-  [4, [0, 0, 191]],
-  [7, [0, 32, 236]],
-  [10, [0, 111, 255]],
-  [13, [19, 213, 255]],
-  [16, [92, 249, 255]],
-  [19, [209, 255, 255]],
-  [22, [255, 255, 183]],
-  [25, [255, 243, 78]],
-  [28, [255, 203, 0]],
-  [31, [255, 91, 0]],
-  [34, [227, 23, 0]],
-  [37, [181, 0, 0]],
-  [40, [140, 0, 0]],
+  [-2, [94, 79, 162]],
+  [2, [50, 136, 189]],
+  [6, [102, 194, 165]],
+  [10, [171, 221, 164]],
+  [14, [230, 245, 152]],
+  [18, [255, 255, 191]],
+  [21, [254, 224, 139]],
+  [24, [253, 174, 97]],
+  [27, [244, 109, 67]],
+  [29, [213, 62, 79]],
+  [32, [158, 1, 66]],
 ];
 
 /**
- * Land: air temperature spans far more than the sea (Siberian winter to desert summer),
- * so it gets −40…45 °C with a purple → blue → cyan → green → yellow → red sequence.
- * Each 10 °C band reads as a different hue, so a −30 °C Siberia, a 4 °C Europe and a
- * 25 °C Sahel are told apart instead of all sharing the sea scale's "below 0" navy (#113).
+ * Land: in the style of the UDEL / NCAR climate maps (#115): blues below freezing, a
+ * pale break at 0 °C, then yellow → orange → brown as it warms. −40…50 °C covers both
+ * air temperature (Open-Meteo) and daytime ground temperature (MODIS), which runs hot.
  */
 export const LAND_RAMP: Ramp = [
-  [-40, [110, 0, 130]],
-  [-30, [80, 20, 170]],
-  [-20, [40, 60, 205]],
-  [-10, [40, 130, 230]],
-  [0, [120, 200, 240]],
-  [5, [100, 210, 180]],
-  [10, [110, 200, 90]],
-  [15, [190, 220, 70]],
-  [20, [250, 225, 60]],
-  [25, [250, 175, 40]],
-  [30, [240, 110, 30]],
-  [35, [215, 45, 30]],
-  [40, [160, 10, 30]],
-  [45, [110, 0, 20]],
+  [-40, [5, 20, 60]],
+  [-30, [8, 48, 107]],
+  [-20, [33, 113, 181]],
+  [-10, [107, 174, 214]],
+  [-2, [222, 235, 247]],
+  [2, [255, 247, 188]],
+  [8, [254, 220, 110]],
+  [14, [250, 180, 60]],
+  [20, [240, 130, 30]],
+  [26, [210, 85, 20]],
+  [32, [165, 50, 15]],
+  [40, [120, 25, 10]],
+  [50, [80, 10, 5]],
 ];
 
 /** Map a temperature (°C) to RGB on `ramp`, linear between stops, clamped at the ends. */
