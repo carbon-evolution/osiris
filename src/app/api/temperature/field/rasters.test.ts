@@ -1,5 +1,5 @@
-import { describe, expect, it } from 'vitest';
-import { decodeColormapped, dilate, emptyRaster, fillFromErddapCsv, parseGibsColormap, sampleRaster, smooth } from './rasters';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { decodeColormapped, dilate, emptyRaster, fetchCoralTemp, fillFromErddapCsv, parseGibsColormap, sampleRaster, smooth } from './rasters';
 import { colorRamp } from './render';
 import { LAND_RAMP } from '@/lib/temperatureRamps';
 import { equirectToMercatorWorld } from './mercator';
@@ -152,5 +152,45 @@ describe('equirectToMercatorWorld blends instead of copying blocks (#117)', () =
     const out = equirectToMercatorWorld(src, 2, 2, 16);
     const o = (8 * 16 + 4) * 4;
     expect([out[o], out[o + 1], out[o + 2]]).toEqual([200, 100, 50]);
+  });
+});
+
+describe('fetchCoralTemp (#139)', () => {
+  afterEach(() => vi.unstubAllGlobals());
+
+  /** A full 0.5° grid whose value is latitude / 10, with longitudes starting at `left`. */
+  const grid = (left: number) => {
+    const rows: string[] = [];
+    for (let y = 0; y < 360; y++)
+      for (let x = 0; x < 720; x++) {
+        const lat = 89.975 - y * 0.5;
+        const lng = left + x * 0.5;
+        rows.push(`2026-12-18T12:00:00Z,${lat},${lng},${lng > 180 || lng < 0 ? 5 : 25}`);
+      }
+    return rows.join('\n');
+  };
+
+  it('reads a server whose longitudes run 0 to 360', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response(grid(0.025))));
+    const r = await fetchCoralTemp();
+    expect(sampleRaster(r, 0, 90)).toBeCloseTo(25, 1); // Indian Ocean
+    expect(sampleRaster(r, 0, -90)).toBeCloseTo(5, 1); // East Pacific
+  });
+
+  it('moves on to the next server when the first has gone', async () => {
+    const asked: string[] = [];
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      asked.push(new URL(url).host);
+      return asked.length === 1 ? new Response('gone', { status: 404 }) : new Response(grid(-179.975));
+    }));
+    const r = await fetchCoralTemp();
+    expect(new Set(asked).size).toBe(2);
+    expect(sampleRaster(r, 0, 90)).toBeCloseTo(25, 1);
+    expect(sampleRaster(r, 0, -90)).toBeCloseTo(5, 1);
+  });
+
+  it('fails when every server does, so Open-Meteo takes over', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('gone', { status: 404 })));
+    await expect(fetchCoralTemp()).rejects.toThrow('404');
   });
 });

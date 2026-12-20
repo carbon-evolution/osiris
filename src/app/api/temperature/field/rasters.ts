@@ -3,7 +3,7 @@
  *
  * Dense, already-gridded products are drawn directly instead of being IDW-interpolated
  * from a sparse point grid:
- *  - NOAA Coral Reef Watch CoralTemp: daily global SST, 5 km, CoastWatch ERDDAP (CSV).
+ *  - NOAA Coral Reef Watch CoralTemp: daily global SST, 5 km, NOAA PIFSC or PacIOOS ERDDAP (CSV).
  *  - NOAA OISST v2.1: daily global SST, 0.25°, CoastWatch ERDDAP (CSV).
  *  - NASA MODIS Aqua L3 land surface temperature, 8-day, day: GIBS WMS image decoded
  *    to °C exactly through GIBS's published colormap (each colour is one 0.6 K bin).
@@ -219,7 +219,7 @@ export function sampleRaster(r: Raster, lat: number, lng: number): number {
 // ── Fetchers ────────────────────────────────────────────────────────
 
 const UA = { 'User-Agent': 'OSIRIS/4.2 (github.com/carbon-evolution/osiris)' };
-const RES = 0.5; // 720×360 cells: ~4 s / 11 MB of CSV; detail well beyond the old 5° grid
+const RES = 0.5; // 720×360 cells: 11 MB of CSV, 5 to 60 s; detail well beyond the old 5° grid
 
 async function erddapGrid(url: string, top: number, left: number, timeoutMs: number): Promise<Raster> {
   const res = await fetch(url, { signal: AbortSignal.timeout(timeoutMs), headers: UA });
@@ -232,15 +232,27 @@ async function erddapGrid(url: string, top: number, left: number, timeoutMs: num
   return r;
 }
 
-/** NOAA Coral Reef Watch CoralTemp (5 km, daily), strided to 0.5°. */
-export function fetchCoralTemp(): Promise<Raster> {
-  const q = 'analysed_sst[(last)][(89.975):10:(-89.975)][(-179.975):10:(179.975)]';
-  return erddapGrid(
-    `https://coastwatch.noaa.gov/erddap/griddap/noaacrwsstDaily.csv0?${encodeURIComponent(q)}`,
-    89.975,
-    -179.975,
-    60_000,
-  );
+/**
+ * Public ERDDAP servers that publish the same CoralTemp grid, in the order to try them.
+ * `left` is the first longitude: one server counts 0 to 360, the other -180 to 180.
+ */
+const CORALTEMP_SERVERS = [
+  { url: 'https://oceanwatch.pifsc.noaa.gov/erddap/griddap/CRW_sst_v3_1', variable: 'analysed_sst', left: 0.025, right: 359.975 },
+  { url: 'https://pae-paha.pacioos.hawaii.edu/erddap/griddap/dhw_5km', variable: 'CRW_SST', left: -179.975, right: 179.975 },
+];
+
+/** NOAA Coral Reef Watch CoralTemp (5 km, daily), strided to 0.5°. Throws when no server has it. */
+export async function fetchCoralTemp(): Promise<Raster> {
+  let lastError: unknown;
+  for (const { url, variable, left, right } of CORALTEMP_SERVERS) {
+    const q = `${variable}[(last)][(89.975):10:(-89.975)][(${left}):10:(${right})]`;
+    try {
+      return await erddapGrid(`${url}.csv0?${encodeURIComponent(q)}`, 89.975, left, 90_000);
+    } catch (error) {
+      lastError = error;
+    }
+  }
+  throw lastError;
 }
 
 /** NOAA OISST v2.1 (0.25°, daily), strided to 0.5°. */
