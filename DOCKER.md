@@ -97,6 +97,19 @@ docker compose up -d --build    # rebuild locally after pulling new code
 docker compose down             # stop & remove
 ```
 
+### Connect to the local data stack (optional)
+
+The [local backend](README.md) adds a cache, shared rate limits and an audit log.
+Start it, then add its compose file so the container joins its network:
+
+```bash
+npm run data:up
+docker compose -f docker-compose.yml -f docker-compose.local-data.yml up -d
+curl http://127.0.0.1:3000/api/health/local    # which datastores OSIRIS reaches
+```
+
+If the stack stops, OSIRIS keeps running without it and reconnects when it returns.
+
 ### Pull the prebuilt image from GHCR
 
 A prebuilt multi-arch-friendly image is published to the GitHub Container

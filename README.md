@@ -421,6 +421,14 @@ npm run data:up                           # start the standard profile
 npm run data:down                         # stop it
 ```
 
+If the dashboard itself runs in Docker, connect it to the stack with the extra compose file (inside a container, `localhost` isn't your machine):
+
+```bash
+docker compose -f docker-compose.yml -f docker-compose.local-data.yml up -d
+```
+
+To make that the default, put `COMPOSE_FILE=docker-compose.yml:docker-compose.local-data.yml` in `.env` (on Windows, use `;` instead of `:`). `/api/health/local` shows which datastores OSIRIS reaches.
+
 ### Feed ingestion (keyless)
 
 Background collectors sync open feeds into local Postgres + OpenSearch on a schedule:

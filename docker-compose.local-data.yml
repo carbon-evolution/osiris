@@ -1,0 +1,30 @@
+# Connects the Docker dashboard to the optional data stack
+# (backend/docker-compose.data.yml), which must be started first:
+#
+#   npm run data:up
+#   docker compose -f docker-compose.yml -f docker-compose.local-data.yml up -d
+#
+# Inside a container `localhost` is the container itself, so the dashboard can't
+# reach the stack's published ports; it joins the stack's network instead.
+# If backend/.env changes a user, password or database, set the same in .env.
+services:
+  osiris:
+    environment:
+      - REDIS_URL=redis://redis:6379
+      - PG_HOST=postgres
+      - PG_PORT=5432
+      - PG_USER=${PG_USER:-osiris}
+      - PG_PASSWORD=${PG_PASSWORD:-osiris}
+      - PG_DB=${PG_DB:-osiris}
+      - OPENSEARCH_URL=http://opensearch:9200
+      - NEO4J_URI=bolt://neo4j:7687
+      - NEO4J_USER=${NEO4J_USER:-neo4j}
+      - NEO4J_PASSWORD=${NEO4J_PASSWORD:-osirisneo4j}
+    networks:
+      - default
+      - data
+
+networks:
+  data:
+    name: osiris-data_default
+    external: true
