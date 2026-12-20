@@ -1,4 +1,5 @@
 import 'dotenv/config';
+import '@/lib/net/connectTimeout';
 import cron from 'node-cron';
 import { runCollector } from './run';
 import { kevCollector } from './collectors/kev';

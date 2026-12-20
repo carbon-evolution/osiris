@@ -34,13 +34,13 @@ export const SOURCES: TempSource[] = [
   {
     id: 'noaa-coraltemp',
     label: 'NOAA Coral Reef Watch CoralTemp (5 km daily SST)',
-    agency: 'NOAA NESDIS Coral Reef Watch / CoastWatch (ERDDAP)',
+    agency: 'NOAA Coral Reef Watch, served by NOAA PIFSC or PacIOOS (ERDDAP)',
     country: 'USA',
     domains: ['ocean'],
     kind: 'grid',
     requiresKey: false,
     status: 'live',
-    url: 'https://coastwatch.noaa.gov/erddap/griddap/noaacrwsstDaily.html',
+    url: 'https://oceanwatch.pifsc.noaa.gov/erddap/griddap/CRW_sst_v3_1.html',
     note: 'Default sea source. Gap-free satellite SST, drawn at 0.5° (no interpolation); ~1-2 day lag. Falls back to Open-Meteo.',
   },
   {

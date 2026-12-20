@@ -1,4 +1,5 @@
 import Redis from 'ioredis';
+import { logOutage } from './logOutage';
 
 let redis: Redis | null = null;
 
@@ -8,6 +9,9 @@ export function getRedis(): Redis {
       lazyConnect: false,
       maxRetriesPerRequest: 2,
     });
+    const outage = logOutage('Redis');
+    redis.on('error', outage.down);
+    redis.on('ready', outage.up);
   }
   return redis;
 }

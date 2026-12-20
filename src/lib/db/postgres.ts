@@ -1,4 +1,5 @@
 import { Pool, type PoolClient } from 'pg';
+import { logOutage } from './logOutage';
 
 let pool: Pool | null = null;
 
@@ -13,6 +14,10 @@ export function getPool(): Pool {
       max: 10,
       idleTimeoutMillis: 30000,
     });
+    // An idle connection that drops (Postgres restarting) emits `error`, which ends the process if unhandled.
+    const outage = logOutage('Postgres');
+    pool.on('error', outage.down);
+    pool.on('connect', outage.up);
   }
   return pool;
 }
