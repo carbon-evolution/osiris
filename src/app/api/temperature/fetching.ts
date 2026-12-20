@@ -124,3 +124,24 @@ export function createSingleFlight<T>(failTtlMs: number, now: () => number = Dat
     return promise;
   };
 }
+
+/** A map that holds at most `max` entries and drops the one used longest ago. */
+export function createLruCache<T>(max: number) {
+  const entries = new Map<string, T>(); // insertion order = order of last use
+  return {
+    get(key: string): T | undefined {
+      const value = entries.get(key);
+      if (value !== undefined) {
+        entries.delete(key);
+        entries.set(key, value);
+      }
+      return value;
+    },
+    set(key: string, value: T): void {
+      entries.delete(key);
+      entries.set(key, value);
+      if (entries.size > max) entries.delete(entries.keys().next().value as string);
+    },
+    size: () => entries.size,
+  };
+}

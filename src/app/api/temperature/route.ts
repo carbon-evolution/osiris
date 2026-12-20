@@ -241,9 +241,16 @@ async function build(step: number): Promise<TempPayload> {
   };
 }
 
+/**
+ * Grid sizes `?step=` may ask for. A fixed list, because every distinct value gets its
+ * own files on disk and its own raster in memory (#130). Nothing finer than 5°: that
+ * would exceed Open-Meteo's free-tier budget.
+ */
+const GRID_STEPS = [GRID_STEP_DEFAULT, 10, 20];
+
 export function clampStep(raw: string | null): number {
   const n = Number(raw);
-  return Number.isFinite(n) && n >= 1 && n <= 20 ? n : GRID_STEP_DEFAULT;
+  return GRID_STEPS.includes(n) ? n : GRID_STEP_DEFAULT;
 }
 
 /** The last complete grid on disk, however old (fallback while upstream is failing). */
