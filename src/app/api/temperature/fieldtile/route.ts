@@ -6,7 +6,7 @@ import { renderFieldGeo } from '../field/route';
 import { equirectToMercatorWorld } from '../field/mercator';
 import { resolveSource } from '../field/sources';
 import type { Domain } from '../field/render';
-import { createSingleFlight } from '../fetching';
+import { createLruCache, createSingleFlight } from '../fetching';
 
 export const dynamic = 'force-dynamic';
 
@@ -28,7 +28,10 @@ const TTL_MS = 6 * 60 * 60 * 1000;
 const CACHE_DIR = path.join(process.cwd(), '.cache');
 const PNG = { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600' };
 
-const memCache = new Map<string, { buf: Buffer; t: number }>();
+// One raster is MERC × MERC × 4 bytes = 67 MB. Four is one per temperature layer on the map;
+// anything else is read back from disk (#130).
+const MEM_RASTERS = 4;
+const memCache = createLruCache<{ buf: Buffer; t: number }>(MEM_RASTERS);
 // One world render per key at a time; a failed render (upstream down, partial grid) is
 // remembered for 2 min so every tile on screen doesn't re-fetch it (#109).
 const renderFlight = createSingleFlight<Buffer>(2 * 60 * 1000);

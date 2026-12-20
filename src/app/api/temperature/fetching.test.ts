@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { createCostLimiter, createSingleFlight, fetchWithRetry, isRetryableStatus, retryAfterMs } from './fetching';
+import { createCostLimiter, createLruCache, createSingleFlight, fetchWithRetry, isRetryableStatus, retryAfterMs } from './fetching';
 
 const res = (status: number, headers: Record<string, string> = {}) => new Response('x', { status, headers });
 const noSleep = vi.fn(async () => {});
@@ -138,5 +138,32 @@ describe('retryAfterMs with X-RateLimit-Reset', () => {
     const r = new Response('', { status: 429, headers: { 'x-ratelimit-reset': '1000' } });
     expect(retryAfterMs(r, () => 990_000)).toBe(10_000);
     expect(retryAfterMs(r, () => 2_000_000)).toBe(0);
+  });
+});
+
+describe('createLruCache (#130)', () => {
+  it('never holds more than its maximum', () => {
+    const c = createLruCache<number>(2);
+    for (let i = 0; i < 50; i++) c.set(`k${i}`, i);
+    expect(c.size()).toBe(2);
+    expect(c.get('k49')).toBe(49);
+    expect(c.get('k0')).toBeUndefined();
+  });
+
+  it('drops the entry used longest ago, not the oldest one', () => {
+    const c = createLruCache<string>(2);
+    c.set('a', '1');
+    c.set('b', '2');
+    c.get('a');
+    c.set('c', '3');
+    expect([c.get('a'), c.get('b'), c.get('c')]).toEqual(['1', undefined, '3']);
+  });
+
+  it('replacing a key does not evict another', () => {
+    const c = createLruCache<number>(2);
+    c.set('a', 1);
+    c.set('b', 2);
+    c.set('b', 3);
+    expect([c.get('a'), c.get('b')]).toEqual([1, 3]);
   });
 });

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { fetchTemps, LAND_VAR, omPick, omQuery, SEA_VAR } from './route';
+import { clampStep, fetchTemps, LAND_VAR, omPick, omQuery, SEA_VAR } from './route';
 import type { ClassifiedPoint } from './grid';
 
 // 250 ocean points → 3 batches of 100/100/50.
@@ -8,6 +8,17 @@ const points: ClassifiedPoint[] = Array.from({ length: 250 }, (_, i) => ({
   lng: -180 + Math.floor(i / 31) * 5,
   kind: 'ocean',
 }));
+
+describe('clampStep (#130)', () => {
+  it('accepts only the fixed grid sizes', () => {
+    expect(['5', '10', '20'].map(clampStep)).toEqual([5, 10, 20]);
+  });
+
+  it('turns every other value into the default, so it cannot create new cache entries', () => {
+    const junk = [null, '', 'abc', 'NaN', 'Infinity', '-5', '0', '1', '5.0001', '7', '19.99', '21'];
+    expect(new Set(junk.map(clampStep))).toEqual(new Set([5]));
+  });
+});
 
 describe('fetchTemps (#109)', () => {
   it('reports zero failed batches when every batch succeeds', async () => {
