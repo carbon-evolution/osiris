@@ -188,7 +188,7 @@ export default function CameraViewer({ camera, onClose, onLocate }: CameraViewer
                   <button onClick={() => setFullscreen(!fullscreen)} className="hidden md:block p-1.5 rounded-sm bg-[var(--bg-tertiary)] border border-[var(--border-primary)] hover:bg-[var(--text-primary)]/10 hover:border-[var(--text-primary)] transition-all" title="Toggle fullscreen">
                     <Maximize2 className="w-3 h-3 text-[var(--text-secondary)] hover:text-[var(--text-primary)]" />
                   </button>
-                  <button onClick={onClose} className="p-1.5 rounded-sm bg-[#FCE8E6] border border-[#F5C2C0] hover:bg-[#FAD2CF] hover:border-[#EE675C] transition-all ml-2">
+                  <button aria-label="Close camera" onClick={onClose} className="p-1.5 rounded-sm bg-[#FCE8E6] border border-[#F5C2C0] hover:bg-[#FAD2CF] hover:border-[#EE675C] transition-all ml-2">
                     <X className="w-4 h-4 md:w-3 md:h-3 text-[#D93025] hover:text-[#B31412]" />
                   </button>
                 </div>

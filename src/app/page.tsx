@@ -1071,7 +1071,7 @@ export default function Dashboard() {
       {/* ── RIGHT TOOL STRIP (desktop only — mobile uses bottom nav) ── */}
       {!isMobile && <div className="absolute right-2 top-1/2 -translate-y-1/2 flex flex-col gap-2 z-[250] pointer-events-auto bg-[var(--bg-panel)] backdrop-blur-sm p-1 rounded-full border border-[var(--border-primary)] shadow-[0_2px_10px_rgba(60,64,67,0.15)]">
         <div className="relative group">
-          <button onClick={() => { setShowIntel(!showIntel); setShowCyberIntel(false); setShowMarkets(false); setShowAlerts(false); setShowLocalIntel(false); }} className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showIntel ? 'bg-[var(--cyan-primary)]/20' : 'hover:bg-black/5'}`}>
+          <button aria-label="OSINT and recon" aria-pressed={showIntel} onClick={() => { setShowIntel(!showIntel); setShowCyberIntel(false); setShowMarkets(false); setShowAlerts(false); setShowLocalIntel(false); }} className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showIntel ? 'bg-[var(--cyan-primary)]/20' : 'hover:bg-black/5'}`}>
             <Radar className={`w-4 h-4 ${showIntel ? 'text-[var(--cyan-primary)]' : 'text-[var(--text-muted)]'}`} />
           </button>
           {/* OSINT / Recon Panel Slideout */}
@@ -1092,7 +1092,7 @@ export default function Dashboard() {
 
         {/* ── CYBER INTEL BUTTON ── */}
         <div className="relative group">
-          <button onClick={() => { setShowCyberIntel(!showCyberIntel); setShowIntel(false); setShowMarkets(false); setShowAlerts(false); setShowEntityGraph(false); setShowLocalIntel(false); }} type="button" className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showCyberIntel ? 'bg-[#C026D3]/20' : 'hover:bg-black/5'}`}>
+          <button aria-label="Cyber intel" aria-pressed={showCyberIntel} onClick={() => { setShowCyberIntel(!showCyberIntel); setShowIntel(false); setShowMarkets(false); setShowAlerts(false); setShowEntityGraph(false); setShowLocalIntel(false); }} type="button" className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showCyberIntel ? 'bg-[#C026D3]/20' : 'hover:bg-black/5'}`}>
             <ShieldAlert className={`w-4 h-4 ${showCyberIntel ? 'text-[#C026D3]' : 'text-[var(--text-muted)]'}`} />
           </button>
           {/* Cyber Intel Panel Slideout */}
@@ -1107,7 +1107,7 @@ export default function Dashboard() {
 
         {/* ── LOCAL INTEL BUTTON (OTCAD / ICS adv / recon) ── */}
         <div className="relative group">
-          <button onClick={() => { setShowLocalIntel(!showLocalIntel); setShowIntel(false); setShowCyberIntel(false); setShowMarkets(false); setShowAlerts(false); setShowEntityGraph(false); }} type="button" className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showLocalIntel ? 'bg-[#C2185B]/20' : 'hover:bg-black/5'}`}>
+          <button aria-label="Local intel" aria-pressed={showLocalIntel} onClick={() => { setShowLocalIntel(!showLocalIntel); setShowIntel(false); setShowCyberIntel(false); setShowMarkets(false); setShowAlerts(false); setShowEntityGraph(false); }} type="button" className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showLocalIntel ? 'bg-[#C2185B]/20' : 'hover:bg-black/5'}`}>
             <Database className={`w-4 h-4 ${showLocalIntel ? 'text-[#C2185B]' : 'text-[var(--text-muted)]'}`} />
           </button>
           {/* Local Intel Panel Slideout */}
@@ -1121,7 +1121,7 @@ export default function Dashboard() {
         </div>
 
         <div className="relative group">
-          <button onClick={() => { setShowMarkets(!showMarkets); setShowIntel(false); setShowCyberIntel(false); setShowAlerts(false); setShowEntityGraph(false); setShowLocalIntel(false); }} className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showMarkets ? 'bg-[var(--gold-primary)]/20' : 'hover:bg-black/5'}`}>
+          <button aria-label="Markets" aria-pressed={showMarkets} onClick={() => { setShowMarkets(!showMarkets); setShowIntel(false); setShowCyberIntel(false); setShowAlerts(false); setShowEntityGraph(false); setShowLocalIntel(false); }} className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showMarkets ? 'bg-[var(--gold-primary)]/20' : 'hover:bg-black/5'}`}>
             <BarChart3 className={`w-4 h-4 ${showMarkets ? 'text-[var(--gold-primary)]' : 'text-[var(--text-muted)]'}`} />
           </button>
           {/* Markets Panel Slideout */}
@@ -1135,7 +1135,7 @@ export default function Dashboard() {
         </div>
 
         <div className="relative group">
-          <button onClick={() => { setShowAlerts(!showAlerts); setShowIntel(false); setShowCyberIntel(false); setShowMarkets(false); setShowEntityGraph(false); setShowLocalIntel(false); }} className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showAlerts ? 'bg-[#FF3D3D]/20' : 'hover:bg-black/5'}`}>
+          <button aria-label="Alerts" aria-pressed={showAlerts} onClick={() => { setShowAlerts(!showAlerts); setShowIntel(false); setShowCyberIntel(false); setShowMarkets(false); setShowEntityGraph(false); setShowLocalIntel(false); }} className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showAlerts ? 'bg-[#FF3D3D]/20' : 'hover:bg-black/5'}`}>
             <AlertTriangle className={`w-4 h-4 ${showAlerts ? 'text-[#FF3D3D]' : 'text-[var(--text-muted)]'}`} />
           </button>
           {/* Alerts Panel Slideout */}
@@ -1149,7 +1149,7 @@ export default function Dashboard() {
         </div>
 
         <div className="relative group">
-          <button onClick={() => { setShowEntityGraph(!showEntityGraph); setShowIntel(false); setShowCyberIntel(false); setShowMarkets(false); setShowAlerts(false); setShowLocalIntel(false); }} className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showEntityGraph ? 'bg-[#1A73E8]/20' : 'hover:bg-black/5'}`}>
+          <button aria-label="Entity graph" aria-pressed={showEntityGraph} onClick={() => { setShowEntityGraph(!showEntityGraph); setShowIntel(false); setShowCyberIntel(false); setShowMarkets(false); setShowAlerts(false); setShowLocalIntel(false); }} className={`w-8 h-8 rounded-full flex items-center justify-center transition-colors ${showEntityGraph ? 'bg-[#1A73E8]/20' : 'hover:bg-black/5'}`}>
             <Network className={`w-4 h-4 ${showEntityGraph ? 'text-[var(--gold-primary)]' : 'text-[var(--text-muted)]'}`} />
           </button>
         </div>
@@ -1193,7 +1193,7 @@ export default function Dashboard() {
                     <span>Open in YouTube</span>
                     <ExternalLink className="w-3 h-3" />
                   </a>
-                  <button onClick={() => setLiveFeedUrl(null)} className="text-white/70 hover:text-white transition-colors p-1">
+                  <button aria-label="Close live feed" onClick={() => setLiveFeedUrl(null)} className="text-white/70 hover:text-white transition-colors p-1">
                     <X className="w-5 h-5" />
                   </button>
                 </div>
@@ -1291,7 +1291,7 @@ export default function Dashboard() {
                     <span className="hud-text text-[9px] text-[var(--text-primary)]">
                       {mobilePanel === 'layers' ? 'LAYERS & STATS' : mobilePanel === 'markets' ? 'MARKETS & INTEL' : mobilePanel === 'intel' ? 'INTEL FEED' : mobilePanel === 'recon' ? 'OSIRIS RECON' : 'SEARCH'}
                     </span>
-                    <button onClick={() => setMobilePanel(null)} className="text-[var(--text-muted)] p-1"><X className="w-4 h-4" /></button>
+                    <button aria-label="Close panel" onClick={() => setMobilePanel(null)} className="text-[var(--text-muted)] p-1"><X className="w-4 h-4" /></button>
                   </div>
                   {mobilePanel === 'layers' && (
                     <>
@@ -1361,7 +1361,7 @@ export default function Dashboard() {
           <div className="glass-panel p-5 osiris-glow">
             <div className="flex items-center justify-between mb-3">
               <h2 className="text-sm font-mono font-bold text-[var(--gold-primary)] tracking-wider">REGION DOSSIER</h2>
-              <button onClick={() => { setRegionDossier(null); setDossierLoading(false); }} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] text-xs">✕</button>
+              <button aria-label="Close region dossier" onClick={() => { setRegionDossier(null); setDossierLoading(false); }} className="text-[var(--text-muted)] hover:text-[var(--text-primary)] text-xs">✕</button>
             </div>
             {dossierLoading ? (
               <div className="text-center py-8">

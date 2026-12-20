@@ -231,7 +231,7 @@ function LayerPanel({ data, activeLayers, setActiveLayers, isMobile, theme = 'co
             <div className="text-[10px] font-bold font-mono tracking-widest text-[var(--text-secondary)]">
               GHOST MODE
             </div>
-            <button
+            <button aria-label="Ghost mode" aria-pressed={theme === 'ghost'}
               onClick={() => setTheme(theme === 'core' ? 'ghost' : 'core')}
               className="relative w-12 h-6 rounded-full transition-all duration-500 ease-in-out border flex items-center px-0.5 cursor-pointer hover:shadow-lg"
               style={{
@@ -356,7 +356,7 @@ function LayerPanel({ data, activeLayers, setActiveLayers, isMobile, theme = 'co
       {setTheme && (
         <div className="mt-auto px-2 pt-6 pb-2 border-t border-[var(--border-primary)] flex flex-col items-center gap-3 relative z-50">
           <div className="text-[9px] font-mono tracking-[0.25em] text-[var(--text-secondary)]">GHOST PROTOCOL</div>
-          <button
+          <button aria-label="Ghost mode" aria-pressed={theme === 'ghost'}
             onClick={() => setTheme(theme === 'core' ? 'ghost' : 'core')}
             className="relative w-14 h-7 rounded-full transition-all duration-500 ease-in-out border flex items-center px-1 cursor-pointer hover:shadow-lg"
             style={{

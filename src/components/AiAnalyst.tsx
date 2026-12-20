@@ -20,6 +20,7 @@ import {
 } from 'lucide-react';
 import type { FeedGroup, IntelligenceContext } from '@/lib/ai-engine';
 import type { DashboardData } from '@/lib/dashboard/types';
+import { renderMarkdown } from '@/lib/ai-markdown';
 
 /* ═══════════════════════════════════════════════════════════════
    OSIRIS — AI Intelligence Analyst Panel
@@ -240,26 +241,6 @@ function buildFeeds(data: DashboardData): FeedGroup[] {
   }
 
   return groups;
-}
-
-/** Render markdown-lite: bold, headers, bullet points */
-function renderMarkdown(text: string): string {
-  // Basic HTML escape to prevent XSS
-  const escaped = text
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#039;");
-
-  return escaped
-    .replace(/### (.+)/g, '<h4 class="text-[11px] font-bold text-[var(--gold-primary)] mt-3 mb-1 tracking-wider uppercase font-mono">$1</h4>')
-    .replace(/## (.+)/g, '<h3 class="text-[12px] font-bold text-[var(--gold-primary)] mt-3 mb-1.5 tracking-wider uppercase font-mono border-b border-[var(--border-secondary)] pb-1">$1</h3>')
-    .replace(/# (.+)/g, '<h2 class="text-[13px] font-bold text-[var(--gold-primary)] mt-3 mb-1.5 tracking-wider uppercase font-mono">$1</h2>')
-    .replace(/\*\*(.+?)\*\*/g, '<strong class="text-[var(--text-heading)] font-semibold">$1</strong>')
-    .replace(/\*(.+?)\*/g, '<em class="text-[var(--text-secondary)] italic">$1</em>')
-    .replace(/^- (.+)/gm, '<div class="flex items-start gap-1.5 ml-1 my-0.5"><span class="text-[var(--gold-dim)] mt-[3px] text-[8px]">◆</span><span>$1</span></div>')
-    .replace(/\n/g, '<br />');
 }
 
 /* ─────────────────────────────────────────────────────────────
@@ -626,7 +607,7 @@ export default function AiAnalyst({ data }: AiAnalystProps) {
                             >
                               {keySaved ? <Check className="w-3 h-3" /> : 'SAVE'}
                             </button>
-                            <button
+                            <button aria-label="Remove saved API key"
                               onClick={clearApiKey}
                               className="px-2 rounded-lg text-[9px] font-mono tracking-wider transition-all hover:bg-red-500/10"
                               style={{
@@ -888,7 +869,7 @@ export default function AiAnalyst({ data }: AiAnalystProps) {
                     />
                   </div>
 
-                  <motion.button
+                  <motion.button aria-label="Send message"
                     whileHover={{ scale: 1.05 }}
                     whileTap={{ scale: 0.95 }}
                     onClick={handleSend}

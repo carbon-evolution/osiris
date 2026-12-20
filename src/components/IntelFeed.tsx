@@ -109,7 +109,7 @@ export default function IntelFeed({ data, onLocate }: IntelFeedProps) {
                         {item.source}
                       </span>
                       {item.coords && (
-                        <button
+                        <button aria-label="Show on map"
                           onClick={(e) => {
                             e.stopPropagation();
                             onLocate?.(item.coords![0], item.coords![1]);
