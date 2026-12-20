@@ -56,4 +56,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/github', 21600000, _GET);
+export const GET = withQueryCache('osint/github', 21600000, ['user'], _GET);

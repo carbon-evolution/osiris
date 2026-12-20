@@ -33,31 +33,37 @@ export async function serveFeed(spec: FeedSpec): Promise<NextResponse> {
 
 type RouteHandler<TReq extends Request = Request> = (req: TReq) => Promise<Response>;
 
+/** The handler's own answer (a 4xx/5xx or an {error} body) to pass on instead of caching. */
+class NotCacheable extends Error {
+  constructor(readonly res: Response) { super(`not cacheable (${res.status})`); }
+}
+
 /**
- * The fetch function handed to cacheFirst by the wrappers below: run the
- * handler and return its JSON. A non-OK response or an {error} body (some
- * routes return those with HTTP 200) is not cached: it is passed to
- * `onUncacheable` and the fetch throws, so cacheFirst keeps a still-good
- * snapshot or the wrapper returns that response as-is.
+ * Run the handler and return its JSON. A non-OK response or an {error} body (some
+ * routes return those with HTTP 200) throws NotCacheable, so a good snapshot is kept.
  */
-function cachedJson<TReq extends Request>(
-  handler: RouteHandler<TReq>,
-  req: TReq,
-  onUncacheable: (res: Response) => void,
-): () => Promise<unknown> {
-  return async () => {
-    const res = await handler(req);
-    if (!res.ok) {
-      onUncacheable(res);
-      throw new Error(`upstream returned ${res.status}`);
-    }
-    const data = (await res.clone().json()) as unknown;
-    if (data && typeof data === 'object' && 'error' in (data as Record<string, unknown>)) {
-      onUncacheable(res);
-      throw new Error(String((data as Record<string, unknown>).error));
-    }
-    return data;
-  };
+async function cacheableJson(res: Response): Promise<unknown> {
+  if (!res.ok) throw new NotCacheable(res);
+  const data = (await res.clone().json()) as unknown;
+  if (data && typeof data === 'object' && 'error' in data) throw new NotCacheable(res);
+  return data;
+}
+
+async function serve<TReq extends Request>(
+  kind: string, key: string, ttlMs: number, handler: RouteHandler<TReq>, req: TReq, opts?: CacheOpts<unknown>,
+): Promise<Response> {
+  try {
+    const r = await cacheFirst(key, ttlMs, async () => cacheableJson(await handler(req)), opts);
+    return NextResponse.json(r.data as Record<string, unknown>, { headers: staleHeaders(r) });
+  } catch (err) {
+    // Several readers may share this answer, and a body can be read only once.
+    if (err instanceof NotCacheable) return err.res.clone();
+    console.error(`[OSIRIS][feed] ${kind} failed:`, err instanceof Error ? err.message : err);
+    return NextResponse.json(
+      { error: `Failed to fetch ${kind}`, kind },
+      { status: 502, headers: { 'X-OSIRIS-Cache': 'miss', 'X-OSIRIS-Source-Ok': 'false' } },
+    );
+  }
 }
 
 /**
@@ -78,63 +84,29 @@ export function withCache<TReq extends Request>(
   handler: RouteHandler<TReq>,
   opts?: CacheOpts<unknown>,
 ): RouteHandler<TReq> {
-  return async (req: TReq): Promise<NextResponse> => {
-    let native: Response | null = null;
-    try {
-      const r = await cacheFirst(kind, ttlMs, cachedJson(handler, req, (res) => { native = res; }), opts);
-      return NextResponse.json(r.data as Record<string, unknown>, { headers: staleHeaders(r) });
-    } catch {
-      // The handler already answered (a 4xx/5xx or an {error} body): return that
-      // answer rather than running it, and its upstream calls, a second time.
-      if (native) return native as NextResponse;
-      // Cold miss AND upstream failed → fall back to the handler's native response.
-      try {
-        const res = await handler(req);
-        return res as NextResponse;
-      } catch {
-        return NextResponse.json(
-          { error: `Failed to fetch ${kind}`, kind },
-          { status: 502, headers: { 'X-OSIRIS-Cache': 'miss', 'X-OSIRIS-Source-Ok': 'false' } },
-        );
-      }
-    }
-  };
+  return (req) => serve(kind, kind, ttlMs, handler, req, opts);
 }
 
 /**
- * Per-query cache for on-demand lookups (OSINT, geo, dossiers). The cache key is
- * `kind?<sorted query params>`, so each distinct target (ip, domain, cve, …) gets
- * its own cached entry. A request with no query params is not cached (it's usually
- * a usage/validation error, which `res.ok === false` already routes to fallback).
+ * Per-query cache for on-demand lookups (OSINT, geo, dossiers). `params` names every
+ * query parameter the handler reads; only those, and only their first value, are part
+ * of the key. Others would let one lookup fill the cache under any number of keys.
  */
 export function withQueryCache<TReq extends Request>(
   kind: string,
   ttlMs: number,
+  params: readonly string[],
   handler: RouteHandler<TReq>,
   opts?: CacheOpts<unknown>,
 ): RouteHandler<TReq> {
-  return async (req: TReq): Promise<NextResponse> => {
-    const url = new URL(req.url);
-    const entries = [...url.searchParams.entries()].sort(([a], [b]) => a.localeCompare(b));
-    const qs = entries.map(([k, v]) => `${k}=${v}`).join('&');
-    const key = qs ? `${kind}?${qs}` : kind;
-    let native: Response | null = null;
-    try {
-      const r = await cacheFirst(key, ttlMs, cachedJson(handler, req, (res) => { native = res; }), opts);
-      return NextResponse.json(r.data as Record<string, unknown>, { headers: staleHeaders(r) });
-    } catch {
-      // The handler already answered (a 4xx/5xx or an {error} body): return that
-      // answer rather than running it, and its upstream calls, a second time.
-      if (native) return native as NextResponse;
-      try {
-        const res = await handler(req);
-        return res as NextResponse;
-      } catch {
-        return NextResponse.json(
-          { error: `Failed to fetch ${kind}`, kind },
-          { status: 502, headers: { 'X-OSIRIS-Cache': 'miss', 'X-OSIRIS-Source-Ok': 'false' } },
-        );
-      }
+  return (req) => {
+    const given = new URL(req.url).searchParams;
+    const used = new URLSearchParams();
+    for (const p of [...params].sort()) {
+      const v = given.get(p);
+      if (v !== null) used.set(p, v);
     }
+    const qs = used.toString();
+    return serve(kind, qs ? `${kind}?${qs}` : kind, ttlMs, handler, req, opts);
   };
 }

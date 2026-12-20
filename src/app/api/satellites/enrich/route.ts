@@ -1,3 +1,4 @@
+import { guardRequest } from '@/lib/guard';
 import { NextResponse } from 'next/server';
 import { stealthFetch } from '@/lib/stealthFetch';
 
@@ -112,6 +113,9 @@ export async function GET(req: Request) {
       },
     });
   }
+
+  const blocked = await guardRequest(req, 'satellites/enrich', 60);
+  if (blocked) return blocked;
 
   // ── 2. Satellite metadata from SatNOGS satellites API ──
   try {

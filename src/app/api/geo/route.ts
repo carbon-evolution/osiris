@@ -1,3 +1,4 @@
+import { guardRequest } from '@/lib/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { logRouteError } from '@/lib/errors';
 
@@ -74,6 +75,9 @@ export async function GET(request: NextRequest) {
         source: 'vercel',
       });
     }
+
+    const blocked = await guardRequest(request, 'geo', 60);
+    if (blocked) return blocked;
 
     const privateIp = isPrivateIp(clientIp);
     const ipSegment = privateIp ? '' : `${encodeURIComponent(clientIp)}/`;

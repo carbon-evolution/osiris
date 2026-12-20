@@ -44,4 +44,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/shodan', 21600000, _GET);
+export const GET = withQueryCache('osint/shodan', 21600000, ['ip'], _GET);

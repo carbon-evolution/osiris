@@ -49,4 +49,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/mac', 86400000, _GET);
+export const GET = withQueryCache('osint/mac', 86400000, ['mac'], _GET);

@@ -1,4 +1,5 @@
 import { withQueryCache } from '@/lib/feeds/serve';
+import { guardRequest } from '@/lib/guard';
 import { NextRequest, NextResponse } from 'next/server';
 import { logRouteError } from '@/lib/errors';
 
@@ -75,6 +76,9 @@ async function _GET(req: NextRequest) {
   const domain = searchParams.get('domain');
   const ip = searchParams.get('ip');
   const hostname = searchParams.get('hostname');
+
+  const blocked = await guardRequest(req, 'osint/otx');
+  if (blocked) return blocked;
 
   try {
     // Domain intelligence: geo, categories, whois, related samples
@@ -223,4 +227,4 @@ async function _GET(req: NextRequest) {
   }
 }
 
-export const GET = withQueryCache('osint/otx', 21600000, _GET);
+export const GET = withQueryCache('osint/otx', 21600000, ['domain', 'ip', 'hostname'], _GET);

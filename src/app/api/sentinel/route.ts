@@ -1,4 +1,5 @@
 import { withQueryCache } from '@/lib/feeds/serve';
+import { guardRequest } from '@/lib/guard';
 import { NextResponse } from 'next/server';
 
 // Sentinel-1 SAR Satellite — STAC Catalog via Element84 Earth Search + Copernicus fallback
@@ -12,6 +13,9 @@ async function _GET(req: Request) {
   if (isNaN(lat) || isNaN(lng)) {
     return NextResponse.json({ error: 'Missing lat/lng parameters' }, { status: 400 });
   }
+
+  const blocked = await guardRequest(req, 'sentinel');
+  if (blocked) return blocked;
 
   try {
     const bbox = [lng - radius, lat - radius, lng + radius, lat + radius];
@@ -144,4 +148,4 @@ function estimateArea(bbox: number[]): number {
   return Math.round(latDiff * lngDiff);
 }
 
-export const GET = withQueryCache('sentinel', 1800000, _GET);
+export const GET = withQueryCache('sentinel', 1800000, ['lat', 'lng', 'radius', 'days'], _GET);

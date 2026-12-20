@@ -267,4 +267,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/ismalicious', 21600000, _GET);
+export const GET = withQueryCache('osint/ismalicious', 21600000, ['query', 'enrichment'], _GET);

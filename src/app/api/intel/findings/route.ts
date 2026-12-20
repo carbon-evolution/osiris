@@ -1,5 +1,6 @@
 import { NextResponse } from 'next/server';
 import { INTEL_SERVICES } from '@/lib/intelSources';
+import { checkPrivateIntelAccess } from '@/lib/scanner-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -11,6 +12,9 @@ export const dynamic = 'force-dynamic';
  * ?severity=Critical|High|...  ?limit=N (default 100)
  */
 export async function GET(req: Request) {
+  const access = checkPrivateIntelAccess(req);
+  if (!access.ok) return NextResponse.json(access.body, { status: access.status });
+
   const url = new URL(req.url);
   const severity = url.searchParams.get('severity');
   const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '100', 10), 500);

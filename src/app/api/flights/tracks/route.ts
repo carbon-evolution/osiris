@@ -1,3 +1,4 @@
+import { guardRequest } from '@/lib/guard';
 import { NextResponse } from 'next/server';
 import { stealthFetch } from '@/lib/stealthFetch';
 
@@ -49,9 +50,9 @@ export async function GET(req: Request) {
   const icao24 = (searchParams.get('icao24') || '').toLowerCase().trim();
   const timeParam = searchParams.get('time');
 
-  if (!icao24 || icao24.length < 6) {
+  if (!/^[0-9a-f]{6}$/.test(icao24)) { // goes into the upstream URL
     return NextResponse.json(
-      { error: 'Requires icao24 parameter (hex transponder ID, min 6 chars)' },
+      { error: 'Requires icao24 parameter (6-digit hex transponder ID)' },
       { status: 400 },
     );
   }
@@ -63,6 +64,9 @@ export async function GET(req: Request) {
       headers: { 'Cache-Control': 'public, s-maxage=120, stale-while-revalidate=300' },
     });
   }
+
+  const blocked = await guardRequest(req, 'flights/tracks', 60);
+  if (blocked) return blocked;
 
   // Build OpenSky tracks API URL
   // If no time provided, default to 4 hours ago to get a reasonable track window

@@ -119,4 +119,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/bgp', 21600000, _GET);
+export const GET = withQueryCache('osint/bgp', 21600000, ['query'], _GET);

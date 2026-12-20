@@ -2,6 +2,7 @@ import { NextResponse } from 'next/server';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
 import { INTEL_PATHS, readText } from '@/lib/intelSources';
+import { checkPrivateIntelAccess } from '@/lib/scanner-access';
 
 export const dynamic = 'force-dynamic';
 
@@ -12,6 +13,9 @@ export const dynamic = 'force-dynamic';
  * ?target=<name> returns the full detail (ports, subdomains, alive urls).
  */
 export async function GET(req: Request) {
+  const access = checkPrivateIntelAccess(req);
+  if (!access.ok) return NextResponse.json(access.body, { status: access.status });
+
   const url = new URL(req.url);
   const target = url.searchParams.get('target');
   const root = INTEL_PATHS.reconDir();
