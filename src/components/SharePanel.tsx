@@ -90,7 +90,7 @@ export default function SharePanel({ mapView, activeLayers, mouseCoords }: Share
                 <Globe className="w-3.5 h-3.5 text-[var(--gold-primary)]" />
                 <span className="hud-text text-[10px] text-[var(--text-primary)]">SHARE VIEW</span>
               </div>
-              <button onClick={() => setIsOpen(false)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
+              <button aria-label="Close share panel" onClick={() => setIsOpen(false)} className="text-[var(--text-muted)] hover:text-[var(--text-primary)]">
                 <X className="w-3 h-3" />
               </button>
             </div>
@@ -119,7 +119,7 @@ export default function SharePanel({ mapView, activeLayers, mouseCoords }: Share
                 <div className="flex-1 p-1.5 rounded bg-[var(--bg-void)] border border-[var(--border-primary)] text-[7px] font-mono text-[var(--gold-primary)] truncate">
                   {generateShareUrl()}
                 </div>
-                <button
+                <button aria-label="Copy link"
                   onClick={copyToClipboard}
                   className={`px-3 py-1.5 rounded text-[7px] font-mono tracking-widest transition-all ${copied ? 'bg-[var(--alert-green)]/20 text-[var(--alert-green)] border border-[var(--alert-green)]/30' : 'bg-[var(--gold-primary)]/10 text-[var(--gold-primary)] border border-[var(--gold-primary)]/30 hover:bg-[var(--gold-primary)]/20'}`}
                 >
