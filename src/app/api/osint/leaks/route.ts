@@ -67,4 +67,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/leaks', 86400000, _GET);
+export const GET = withQueryCache('osint/leaks', 86400000, ['email'], _GET);

@@ -12,6 +12,8 @@ import { readSnapshot, writeSnapshot, markSourceDown } from './snapshotStore';
  *   - stale + refresh fails        → keep serving cached, flag source_ok=false
  *   - never cached                → one blocking fetch, store, serve
  *   - cache store unreachable      → bypass (behave like the old direct fetch)
+ *
+ * One upstream request per key at a time: readers that arrive meanwhile share it.
  */
 
 export type CacheStatus = 'hit' | 'stale' | 'miss' | 'bypass';
@@ -36,6 +38,34 @@ async function warmRedis<T>(kind: string, entry: HotEntry<T>, ttlMs: number): Pr
   try {
     await getRedis().set(REDIS_PREFIX + kind, JSON.stringify(entry), 'PX', ttlMs);
   } catch { /* best-effort */ }
+}
+
+/** A shared request older than this is taken for stuck, and the next reader starts a new one. */
+const STUCK_MS = 120_000;
+/** After a failed refresh, wait this long (at most one TTL) before the next. */
+const RETRY_MS = 60_000;
+
+const running = new Map<string, { since: number; result: Promise<unknown> }>();
+const retryAt = new Map<string, number>();
+
+function shared<T>(key: string, run: () => Promise<T>): Promise<T> {
+  const now = Date.now();
+  const current = running.get(key);
+  if (current && now - current.since < STUCK_MS) return current.result as Promise<T>;
+  const entry = { since: now, result: run() };
+  running.set(key, entry);
+  const done = () => { if (running.get(key) === entry) running.delete(key); };
+  entry.result.then(done, done);
+  return entry.result;
+}
+
+function refreshInBackground<T>(kind: string, ttlMs: number, fetchFn: () => Promise<T>, opts?: CacheOpts<T>): void {
+  const now = Date.now();
+  if ((retryAt.get(kind) ?? 0) > now) return;
+  for (const [k, t] of retryAt) if (t <= now) retryAt.delete(k);
+  void shared(`refresh:${kind}`, async () => {
+    if (!(await forceRefresh(kind, fetchFn, ttlMs, opts))) retryAt.set(kind, Date.now() + Math.min(RETRY_MS, ttlMs));
+  });
 }
 
 /** Run the upstream fetch and persist the result (used for background + scheduled refresh). */
@@ -84,7 +114,7 @@ export async function cacheFirst<T>(
     snap = await readSnapshot(kind);
   } catch {
     // Cache store entirely unreachable → bypass, behave like the legacy direct fetch.
-    const data = await fetchFn();
+    const data = await shared(`fetch:${kind}`, fetchFn);
     return { data, status: 'bypass', ageMs: 0, sourceOk: true };
   }
 
@@ -95,14 +125,16 @@ export async function cacheFirst<T>(
       return { data: snap.data as T, status: 'hit', ageMs: age, sourceOk: snap.sourceOk };
     }
     // Stale: serve now, refresh in the background (never block the caller).
-    void forceRefresh(kind, fetchFn, ttlMs, opts);
+    refreshInBackground(kind, ttlMs, fetchFn, opts);
     return { data: snap.data as T, status: 'stale', ageMs: age, sourceOk: snap.sourceOk };
   }
 
   // 3. Cold miss: one blocking fetch.
-  const data = await fetchFn();
-  const ok = !opts?.minValid || opts.minValid(data);
-  await writeSnapshot(kind, data, ok);
-  await warmRedis(kind, { data, fetchedAt: Date.now(), sourceOk: ok }, ttlMs);
-  return { data, status: 'miss', ageMs: 0, sourceOk: ok };
+  return shared(`fetch:${kind}`, async () => {
+    const data = await fetchFn();
+    const ok = !opts?.minValid || opts.minValid(data);
+    try { await writeSnapshot(kind, data, ok); } catch { /* not stored, but still the answer */ }
+    await warmRedis(kind, { data, fetchedAt: Date.now(), sourceOk: ok }, ttlMs);
+    return { data, status: 'miss' as const, ageMs: 0, sourceOk: ok };
+  });
 }

@@ -17,12 +17,14 @@ export { clientIp };
  *   const blocked = await guardRequest(req, 'osint/sweep');
  *   if (blocked) return blocked;
  *
- * Returns a 429 NextResponse when the caller is over the anonymous limit;
+ * `max` is the number of requests a minute (the anonymous limit by default).
+ *
+ * Returns a 429 NextResponse when the caller is over the limit;
  * otherwise returns null and records an audit row (fire-and-forget).
  */
-export async function guardRequest(req: Request, source: string): Promise<NextResponse | null> {
+export async function guardRequest(req: Request, source: string, max = LIMITS.anon.max): Promise<NextResponse | null> {
   const ip = clientIp(req);
-  const { allowed } = await limit(`${source}:${ip}`, LIMITS.anon.max, LIMITS.anon.windowMs);
+  const { allowed } = await limit(`${source}:${ip}`, max, LIMITS.anon.windowMs);
   void audit({ ip, source, query: new URL(req.url).search.slice(0, 200) });
   if (!allowed) {
     return NextResponse.json(

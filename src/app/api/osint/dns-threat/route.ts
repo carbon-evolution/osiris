@@ -330,4 +330,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/dns-threat', 21600000, _GET);
+export const GET = withQueryCache('osint/dns-threat', 21600000, ['domain', 'ip'], _GET);

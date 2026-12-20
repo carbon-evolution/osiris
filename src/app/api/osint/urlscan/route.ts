@@ -1,4 +1,5 @@
 import { withQueryCache } from '@/lib/feeds/serve';
+import { guardRequest } from '@/lib/guard';
 import { NextRequest, NextResponse } from 'next/server';
 
 export const dynamic = 'force-dynamic';
@@ -31,6 +32,9 @@ async function _GET(req: NextRequest) {
   const domain = searchParams.get('domain');
   const ip = searchParams.get('ip');
   const url = searchParams.get('url');
+
+  const blocked = await guardRequest(req, 'osint/urlscan');
+  if (blocked) return blocked;
 
   try {
     // Domain search: find all scans for a domain
@@ -154,4 +158,4 @@ async function _GET(req: NextRequest) {
   }
 }
 
-export const GET = withQueryCache('osint/urlscan', 21600000, _GET);
+export const GET = withQueryCache('osint/urlscan', 21600000, ['domain', 'ip', 'url'], _GET);

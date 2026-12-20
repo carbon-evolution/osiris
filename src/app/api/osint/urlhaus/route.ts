@@ -253,4 +253,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/urlhaus', 21600000, _GET);
+export const GET = withQueryCache('osint/urlhaus', 21600000, ['host', 'url', 'hash'], _GET);

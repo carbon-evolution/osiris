@@ -39,7 +39,7 @@ export const fail = (status = 503) => new Response('upstream error', { status })
 
 /** Route modules wrap handlers in withQueryCache/withCache; tests call the handler directly. */
 export const passThroughCache = () => ({
-  withQueryCache: (_k: string, _t: number, h: unknown) => h,
+  withQueryCache: (_k: string, _t: number, _p: string[], h: unknown) => h,
   withCache: (_k: string, _t: number, h: unknown) => h,
   serveFeed: vi.fn(),
 });

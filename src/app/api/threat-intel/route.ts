@@ -293,4 +293,4 @@ async function _GET() {
   }
 }
 
-export const GET = withQueryCache('threat-intel', 1800000, _GET);
+export const GET = withQueryCache('threat-intel', 1800000, [], _GET);

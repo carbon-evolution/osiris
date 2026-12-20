@@ -115,7 +115,7 @@ describe('forceRefresh', () => {
 describe('withQueryCache', () => {
   it('keys the cache on the sorted query string and sets staleness headers', async () => {
     const handler = vi.fn(async () => Response.json({ v: 1 }));
-    const GET = withQueryCache('osint/x', 60_000, handler);
+    const GET = withQueryCache('osint/x', 60_000, ['q', 'a', 'b'], handler);
     const res = await GET(new Request('http://x/api?b=2&a=1'));
     expect(await res.json()).toEqual({ v: 1 });
     expect(res.headers.get('X-OSIRIS-Cache')).toBe('miss');
@@ -129,7 +129,7 @@ describe('withQueryCache', () => {
 
   it('never caches an error response and runs the handler only once for it', async () => {
     const handler = vi.fn(async () => Response.json({ error: 'bad input' }, { status: 400 }));
-    const res = await withQueryCache('osint/x', 60_000, handler)(new Request('http://x/api?q=1'));
+    const res = await withQueryCache('osint/x', 60_000, ['q', 'a', 'b'], handler)(new Request('http://x/api?q=1'));
     expect(res.status).toBe(400);
     expect(await res.json()).toEqual({ error: 'bad input' });
     expect(snaps.size).toBe(0);
@@ -140,7 +140,7 @@ describe('withQueryCache', () => {
 
   it('does not cache {error} bodies sent with HTTP 200, and runs the handler once', async () => {
     const handler = vi.fn(async () => Response.json({ error: 'upstream said no' }));
-    const res = await withQueryCache('osint/x', 60_000, handler)(new Request('http://x/api?q=1'));
+    const res = await withQueryCache('osint/x', 60_000, ['q', 'a', 'b'], handler)(new Request('http://x/api?q=1'));
     expect(await res.json()).toEqual({ error: 'upstream said no' });
     expect(snaps.size).toBe(0);
     expect(handler).toHaveBeenCalledTimes(1);
@@ -149,17 +149,18 @@ describe('withQueryCache', () => {
   it('runs the handler once when the cache store is down and the handler fails', async () => {
     store.readSnapshot.mockRejectedValueOnce(new Error('ECONNREFUSED'));
     const handler = vi.fn(async () => Response.json({ error: 'upstream 503' }, { status: 503 }));
-    const res = await withQueryCache('osint/x', 60_000, handler)(new Request('http://x/api?q=2'));
+    const res = await withQueryCache('osint/x', 60_000, ['q', 'a', 'b'], handler)(new Request('http://x/api?q=2'));
     expect(res.status).toBe(503);
     expect(handler).toHaveBeenCalledTimes(1);
   });
 
-  it('returns a generic 502 when the handler throws twice', async () => {
+  it('returns a generic 502 when the handler throws', async () => {
     const handler = vi.fn(async (): Promise<Response> => { throw new Error('secret internal host'); });
-    const res = await withQueryCache('osint/x', 60_000, handler)(new Request('http://x/api?q=1'));
+    const res = await withQueryCache('osint/x', 60_000, ['q', 'a', 'b'], handler)(new Request('http://x/api?q=1'));
     expect(res.status).toBe(502);
     const body = await res.json();
     expect(body).toEqual({ error: 'Failed to fetch osint/x', kind: 'osint/x' });
+    expect(handler).toHaveBeenCalledTimes(1);
   });
 });
 
@@ -201,5 +202,87 @@ describe('serveFeed', () => {
     expect(res.status).toBe(502);
     expect(await res.json()).toEqual({ error: 'Failed to fetch quakes', kind: 'quakes' });
     err.mockRestore();
+  });
+});
+
+describe('one upstream request at a time (#132)', () => {
+  const slow = <T,>(v: T) => vi.fn(() => new Promise<T>(r => setTimeout(() => r(v), 20)));
+
+  it('25 readers of an expired feed cause one refresh', async () => {
+    snaps.set('s1', { data: 'old', fetchedAt: Date.now() - 120_000, sourceOk: true });
+    const fetchFn = slow('new');
+    const all = await Promise.all(Array.from({ length: 25 }, () => cacheFirst('s1', 60_000, fetchFn)));
+    expect(all.every(r => r.data === 'old' && r.status === 'stale')).toBe(true);
+    await new Promise(r => setTimeout(r, 40));
+    expect(fetchFn).toHaveBeenCalledTimes(1);
+    expect((await cacheFirst('s1', 60_000, fetchFn)).data).toBe('new');
+  });
+
+  it('25 first readers share one fetch', async () => {
+    const handler = vi.fn(async () => { await new Promise(r => setTimeout(r, 20)); return Response.json({ v: 1 }); });
+    const GET = withCache('s2', 60_000, handler);
+    const all = await Promise.all(Array.from({ length: 25 }, async () => (await GET(new Request('http://x/'))).json()));
+    expect(all).toEqual(Array(25).fill({ v: 1 }));
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('a shared error reaches every reader, with its own status', async () => {
+    const handler = vi.fn(async () => { await new Promise(r => setTimeout(r, 20)); return Response.json({ error: 'no' }, { status: 404 }); });
+    const GET = withCache('s3', 60_000, handler);
+    const all = await Promise.all(Array.from({ length: 5 }, () => GET(new Request('http://x/'))));
+    expect(all.map(r => r.status)).toEqual(Array(5).fill(404));
+    expect(await Promise.all(all.map(r => r.json()))).toEqual(Array(5).fill({ error: 'no' }));
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('a source that is down is tried again after a pause, not on every read', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      snaps.set('s4', { data: 'old', fetchedAt: Date.now() - 1_200_000, sourceOk: true });
+      const fetchFn = vi.fn(async () => { throw new Error('down'); });
+      for (let i = 0; i < 10; i++) { await cacheFirst('s4', 600_000, fetchFn); await flush(); }
+      expect(fetchFn).toHaveBeenCalledTimes(1);
+      vi.setSystemTime(Date.now() + 61_000);
+      await cacheFirst('s4', 600_000, fetchFn); await flush();
+      expect(fetchFn).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('a refresh that never ends does not block later ones', async () => {
+    vi.useFakeTimers({ toFake: ['Date'] });
+    try {
+      snaps.set('s5', { data: 'old', fetchedAt: Date.now() - 1_200_000, sourceOk: true });
+      const fetchFn = vi.fn(() => new Promise<string>(() => {}));
+      await cacheFirst('s5', 60_000, fetchFn);
+      vi.setSystemTime(Date.now() + 180_000);
+      await cacheFirst('s5', 60_000, fetchFn);
+      expect(fetchFn).toHaveBeenCalledTimes(2);
+    } finally { vi.useRealTimers(); }
+  });
+
+  it('an answer that cannot be stored is still returned', async () => {
+    store.writeSnapshot.mockRejectedValueOnce(new Error('disk full'));
+    const handler = vi.fn(async () => Response.json({ v: 1 }));
+    const res = await withCache('s6', 60_000, handler)(new Request('http://x/'));
+    expect(await res.json()).toEqual({ v: 1 });
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('cache keys (#132)', () => {
+  it('ignores parameters the route does not read, and repeated ones', async () => {
+    const handler = vi.fn(async () => Response.json({ v: 1 }));
+    const GET = withQueryCache('osint/ip', 60_000, ['ip'], handler);
+    for (const q of ['ip=1.1.1.1', 'ip=1.1.1.1&x=1', 'x=2&ip=1.1.1.1', 'ip=1.1.1.1&ip=9.9.9.9']) await GET(new Request(`http://x/api?${q}`));
+    expect([...snaps.keys()]).toEqual(['osint/ip?ip=1.1.1.1']);
+    expect(handler).toHaveBeenCalledTimes(1);
+  });
+
+  it('a value cannot pose as another parameter', async () => {
+    const handler = vi.fn(async (r: Request) => Response.json({ q: new URL(r.url).search }));
+    const GET = withQueryCache('osint/y', 60_000, ['a', 'b'], handler);
+    await GET(new Request('http://x/api?a=1&b=2'));
+    await GET(new Request(`http://x/api?a=${encodeURIComponent('1&b=2')}`));
+    expect(snaps.size).toBe(2);
   });
 });

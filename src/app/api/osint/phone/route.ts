@@ -1,4 +1,5 @@
 import { withQueryCache } from '@/lib/feeds/serve';
+import { guardRequest } from '@/lib/guard';
 import { NextResponse } from 'next/server';
 import { PhoneNumberUtil, PhoneNumberFormat } from 'google-libphonenumber';
 
@@ -105,6 +106,9 @@ async function _GET(req: Request) {
     return NextResponse.json({ error: 'Missing phone parameter' }, { status: 400 });
   }
 
+  const blocked = await guardRequest(req, 'osint/phone');
+  if (blocked) return blocked;
+
   let query = number.trim();
   const digitsOnly = query.replace(/\D/g, '');
   
@@ -186,4 +190,4 @@ async function _GET(req: Request) {
   }
 }
 
-export const GET = withQueryCache('osint/phone', 86400000, _GET);
+export const GET = withQueryCache('osint/phone', 86400000, ['number'], _GET);

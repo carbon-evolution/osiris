@@ -64,8 +64,21 @@ export function looksLikeLocalDevRequest(req: Request): boolean {
   return true;
 }
 
+/**
+ * Who may read the operator's own security data (/api/intel/findings, /api/intel/recon)?
+ * The same token and local-dev rules as the scanner. SCANNER_ALLOW_ANONYMOUS does not
+ * count: it opens the scanner, not the list of this operator's vulnerabilities.
+ */
+export function checkPrivateIntelAccess(req: Request): ScannerAccess {
+  return checkAccess(req, 'Private intel', false);
+}
+
 export function checkScannerAccess(req: Request): ScannerAccess {
-  if ((process.env.SCANNER_ALLOW_ANONYMOUS || '').trim().toLowerCase() === 'true') {
+  return checkAccess(req, 'Scanner', true);
+}
+
+function checkAccess(req: Request, what: string, allowAnonymous: boolean): ScannerAccess {
+  if (allowAnonymous && (process.env.SCANNER_ALLOW_ANONYMOUS || '').trim().toLowerCase() === 'true') {
     return { ok: true, via: 'anonymous' };
   }
 
@@ -90,8 +103,10 @@ export function checkScannerAccess(req: Request): ScannerAccess {
     ok: false,
     status: 403,
     body: {
-      error: 'Scanner disabled for remote clients',
-      detail: 'The operator must set SCANNER_ACCESS_TOKEN (or SCANNER_ALLOW_ANONYMOUS=true) to enable RECON scans on this host.',
+      error: `${what} disabled for remote clients`,
+      detail: allowAnonymous
+        ? 'The operator must set SCANNER_ACCESS_TOKEN (or SCANNER_ALLOW_ANONYMOUS=true) to enable RECON scans on this host.'
+        : 'The operator must set SCANNER_ACCESS_TOKEN to enable this on this host.',
     },
   };
 }

@@ -4,6 +4,10 @@ import path from 'node:path';
 import { NextRequest } from 'next/server';
 import { createHmac } from 'node:crypto';
 
+// No shared services: the limiter counts in memory and nothing is written to the audit log.
+vi.mock('@/lib/db/redis', () => ({ getRedis: () => ({ status: 'end' }) }));
+vi.mock('@/lib/audit', () => ({ audit: vi.fn(async () => {}) }));
+
 // Each test stubs global fetch and records the URLs routes try to reach.
 let calls: { url: string; init?: RequestInit }[] = [];
 function stubFetch(respond: (url: string) => Response = () => Response.json({})) {

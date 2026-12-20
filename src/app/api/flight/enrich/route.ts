@@ -1,3 +1,4 @@
+import { guardRequest } from '@/lib/guard';
 import { NextResponse } from 'next/server';
 import { stealthFetch } from '@/lib/stealthFetch';
 
@@ -95,6 +96,9 @@ export async function GET(req: Request) {
       { status: 400 },
     );
   }
+
+  const blocked = await guardRequest(req, 'flight/enrich', 60);
+  if (blocked) return blocked;
 
   const result: EnrichResult = {};
 

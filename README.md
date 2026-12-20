@@ -447,12 +447,14 @@ Surfaces local OSINT/CTI datasets (configurable via `OPENCODE_ROOT`) directly in
 | `/api/intel/eurepoc` | EuRepoC global cyber-incident dataset | map layer (country-centroid points) |
 | `/api/intel/otcad` | OT/ICS historical attack catalogue | Local Intel panel |
 | `/api/intel/ics-advisories` | CISA ICS-CERT advisories | Local Intel panel |
-| `/api/intel/recon` | local recon tool outputs | Local Intel panel |
-| `/api/intel/findings` | DefectDojo (`DEFECTDOJO_TOKEN`) | cyber panel |
+| `/api/intel/recon` 🔑 | local recon tool outputs | Local Intel panel |
+| `/api/intel/findings` 🔑 | DefectDojo (`DEFECTDOJO_TOKEN`) | API only |
+
+🔑 Your own security data: on production builds these two need `SCANNER_ACCESS_TOKEN` in the `X-Scanner-Token` header (`SCANNER_ALLOW_ANONYMOUS` does not open them). `npm run osiris` on this machine needs no token.
 
 ### Security
 
-`guardRequest()` adds Redis-backed rate-limiting (anon 20/min, user 100/min) + Postgres audit logging on the abuse-prone routes (`/api/ai/*`, `/api/osint/sweep`, `/api/osint/shodan`). It runs in the Node route runtime (not Edge middleware) and degrades safely — rate-limit fail-open, audit fail-soft.
+`guardRequest()` adds Redis-backed rate-limiting (anon 20/min, user 100/min) + Postgres audit logging on the AI routes and on lookups that call a third party; cached answers don't count. It runs in the Node route runtime (not Edge middleware) and degrades safely: without Redis it counts in memory at half the limit, and a failed audit write never blocks a request.
 
 ### Backend env vars (all optional)
 

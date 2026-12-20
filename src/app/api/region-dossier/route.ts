@@ -1,4 +1,5 @@
 import { withQueryCache } from '@/lib/feeds/serve';
+import { guardRequest } from '@/lib/guard';
 import { NextResponse } from 'next/server';
 
 /**
@@ -26,6 +27,9 @@ async function _GET(request: Request) {
   const { searchParams } = new URL(request.url);
   const lat = parseFloat(searchParams.get('lat') || '0');
   const lng = parseFloat(searchParams.get('lng') || '0');
+
+  const blocked = await guardRequest(request, 'region-dossier');
+  if (blocked) return blocked;
 
   try {
     // Step 1: Reverse geocode to get country (must complete first — other steps depend on it)
@@ -170,4 +174,4 @@ async function _GET(request: Request) {
   }
 }
 
-export const GET = withQueryCache('region-dossier', 21600000, _GET);
+export const GET = withQueryCache('region-dossier', 21600000, ['lat', 'lng'], _GET);

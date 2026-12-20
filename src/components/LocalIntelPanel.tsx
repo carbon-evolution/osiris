@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from 'react';
 import { Factory, ShieldAlert, Radar, ExternalLink } from 'lucide-react';
+import { fetchScanner, fetchWithSavedToken } from '@/lib/scanner-token';
 
 /* ═══════════════════════════════════════════════════════════════
    OSIRIS — Local Intel Panel
@@ -24,7 +25,7 @@ export default function LocalIntelPanel() {
   const [tab, setTab] = useState<Tab>('otcad');
   const [otcad, setOtcad] = useState<{ items: OtcadItem[]; stats?: Record<string, unknown> } | null>(null);
   const [ics, setIcs] = useState<{ items: IcsItem[]; stats?: Record<string, unknown> } | null>(null);
-  const [recon, setRecon] = useState<{ targets: ReconTarget[]; count?: number } | null>(null);
+  const [recon, setRecon] = useState<{ targets?: ReconTarget[]; count?: number; error?: string; detail?: string; auth?: 'token' } | null>(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
@@ -34,7 +35,7 @@ export default function LocalIntelPanel() {
       const [o, i, r] = await Promise.allSettled([
         fetch('/api/intel/otcad').then(res => res.json()),
         fetch('/api/intel/ics-advisories?limit=200').then(res => res.json()),
-        fetch('/api/intel/recon').then(res => res.json()),
+        fetchWithSavedToken('/api/intel/recon').then(res => res.json()),
       ]);
       if (cancelled) return;
       if (o.status === 'fulfilled') setOtcad(o.value);
@@ -44,6 +45,11 @@ export default function LocalIntelPanel() {
     })();
     return () => { cancelled = true; };
   }, []);
+
+  const unlockRecon = async () => {
+    const res = await fetchScanner('/api/intel/recon').catch(() => null);
+    if (res) setRecon(await res.json());
+  };
 
   const tabs: Array<{ id: Tab; label: string; icon: typeof Factory; count?: number }> = [
     { id: 'otcad', label: 'OT ATTACKS', icon: Factory, count: otcad?.items?.length },
@@ -124,7 +130,18 @@ export default function LocalIntelPanel() {
 
         {!loading && tab === 'otcad' && !(otcad?.items?.length) && <Empty />}
         {!loading && tab === 'ics' && !(ics?.items?.length) && <Empty />}
-        {!loading && tab === 'recon' && !(recon?.targets?.length) && <Empty />}
+        {!loading && tab === 'recon' && !(recon?.targets?.length) && (recon?.detail
+          ? (
+            <div className="text-center text-[var(--text-muted)] py-6 text-[9px]">
+              <div>{recon.error}. {recon.detail}</div>
+              {recon.auth === 'token' && (
+                <button onClick={() => void unlockRecon()} className="mt-2 px-2 py-1 rounded border border-black/20 font-bold hover:bg-black/5">
+                  ENTER ACCESS TOKEN
+                </button>
+              )}
+            </div>
+          )
+          : <Empty />)}
       </div>
     </div>
   );
