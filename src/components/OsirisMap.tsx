@@ -1177,6 +1177,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
           <div><span style="color:#6F8092;">DEPTH</span><br/><span style="color:#1E293B;">${p.depth||'—'}km</span></div>
           <div><span style="color:#6F8092;">COORDS</span><br/><span style="color:#1E293B;">${coords[1].toFixed(3)}, ${coords[0].toFixed(3)}</span></div>
           <div><span style="color:#6F8092;">SOURCE</span><br/><span style="color:#FFB74D;">${p.source||'USGS'}</span></div>
+          ${p.intensity ? `<div><span style="color:#6F8092;">MAX INTENSITY (TAIWAN)</span><br/><span style="color:#1E293B;">${p.intensity}</span></div>` : ''}
         </div>
         ${p.url ? `<a href="${safeUrl(raw.url)}" target="_blank" style="${linkStyle}color:#FF9500;border:1px solid rgba(255,149,0,0.4);background:rgba(255,149,0,0.1);">📊 ${p.source||'USGS'} DETAILS</a>` : ''}
       </div>`);
@@ -1856,15 +1857,16 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       const raw = e.features[0].properties ?? {};
       const p = escDeep(raw);
       const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
-      const fuelColor = p.fuel_type === 'Solar' ? '#F9A825' : p.fuel_type === 'Wind' ? '#4FC3F7' : p.fuel_type === 'Hydro' ? '#1565C0' : p.fuel_type === 'Nuclear' ? '#D32F2F' : p.fuel_type === 'Coal' ? '#424242' : '#26A69A';
+      const fuelColor = p.fuel === 'solar' ? '#F9A825' : p.fuel === 'wind' ? '#4FC3F7' : p.fuel === 'hydro' ? '#1565C0' : p.fuel === 'nuclear' ? '#D32F2F' : p.fuel === 'coal' ? '#424242' : '#26A69A';
       popup(coords, `<div style="${pStyle}border:1px solid ${fuelColor}40;">
         <div style="color:${fuelColor};font-size:13px;font-weight:700;margin-bottom:4px;">⚡ ${p.name || 'Power Plant'}</div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;font-size:9px;margin-bottom:8px;">
-          <div><span style="color:#6F8092;">FUEL TYPE</span><br/><span style="color:${fuelColor};font-weight:bold;">${p.fuel_type || '—'}</span></div>
+          <div><span style="color:#6F8092;">FUEL TYPE</span><br/><span style="color:${fuelColor};font-weight:bold;">${p.fuel ? String(p.fuel).toUpperCase() : '—'}</span></div>
           <div><span style="color:#6F8092;">CAPACITY</span><br/><span style="color:#1E293B;">${p.capacity_mw ? Number(p.capacity_mw).toLocaleString() + ' MW' : '—'}</span></div>
-          <div><span style="color:#6F8092;">COUNTRY</span><br/><span style="color:#1E293B;">${p.country_long || p.country || '—'}</span></div>
-          <div><span style="color:#6F8092;">YEAR</span><br/><span style="color:#1E293B;">${p.commissioning_year || '—'}</span></div>
+          <div><span style="color:#6F8092;">COUNTRY</span><br/><span style="color:#1E293B;">${p.country || '—'}</span></div>
+          <div><span style="color:#6F8092;">YEAR</span><br/><span style="color:#1E293B;">${p.year || '—'}</span></div>
         </div>
+        ${p.status ? `<div style="font-size:9px;color:#6F8092;">Status: <span style="color:#1E293B;">${p.status}</span></div>` : ''}
         ${p.owner ? `<div style="font-size:9px;color:#6F8092;">Owner: <span style="color:#1E293B;">${p.owner}</span></div>` : ''}
         <a href="https://www.google.com/maps/@${coords[1]},${coords[0]},14z" target="_blank" style="${linkStyle}color:${fuelColor};border:1px solid ${fuelColor}40;background:${fuelColor}10;">SATELLITE VIEW</a>
       </div>`);
@@ -2127,7 +2129,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('earthquakes', activeLayers.earthquakes && data.earthquakes ? data.earthquakes.map((eq) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [eq.lng, eq.lat] }, properties: { magnitude: eq.magnitude, place: eq.place, depth: eq.depth, source: eq.source || 'USGS', url: eq.url || '' } })) : []);
+    setGeo('earthquakes', activeLayers.earthquakes && data.earthquakes ? data.earthquakes.map((eq) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [eq.lng, eq.lat] }, properties: { magnitude: eq.magnitude, place: eq.place, depth: eq.depth, source: eq.source || 'USGS', url: eq.url || '', intensity: eq.intensity || '' } })) : []);
   }, [mapReady, data.earthquakes, activeLayers.earthquakes, setGeo]);
 
   useEffect(() => {

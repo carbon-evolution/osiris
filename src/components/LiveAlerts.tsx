@@ -99,7 +99,7 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
   if (data.earthquakes) {
     data.earthquakes.slice(0, 5).forEach((eq) => {
       alerts.push({
-        type: 'quake', title: `M${eq.magnitude} - ${eq.place}`, source: 'USGS',
+        type: 'quake', title: `M${eq.magnitude} - ${eq.place}`, source: eq.source,
         lat: eq.lat, lng: eq.lng, time: eq.time,
         severity: eq.magnitude >= 6 ? 'CRITICAL' : eq.magnitude >= 4.5 ? 'HIGH' : 'MODERATE',
       });

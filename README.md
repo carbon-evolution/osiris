@@ -178,7 +178,7 @@ Layers are organized into intuitive groups in the left-hand rail. Toggle any lay
 - **📡 Live News Feeds** — 20+ curated 24/7 streams (NBC, CBS, ABC, Sky News, France24, DW, Al Jazeera, TRT World, Bloomberg, C-SPAN, CBC, Euronews, Al Mayadeen, UKRINFORM, CCTV, NHK, and more) with embedded YouTube players
 
 #### 🌍 Natural Hazards
-- **Earthquakes (24h)** — USGS + EMSC merged and deduplicated (keyless; EMSC fills gaps in EU/Asia coverage)
+- **Earthquakes (24h)** — USGS + EMSC + Taiwan's CWA merged and deduplicated (keyless; EMSC fills gaps in EU/Asia coverage, CWA adds felt events and local intensity in Taiwan)
 - **🔥 Active Wildfires** — NASA FIRMS (VIIRS S-NPP / NOAA-20 / NOAA-21 + MODIS) + EONET volcanic events, capped at ~3,000 hotspots for performance
 - **⛈️ Severe Weather** — NASA EONET + NOAA/NWS alerts + GDACS global cyclones/floods/droughts
 - **🌫️ Air Quality** — Real-time AQI measurements
@@ -556,7 +556,7 @@ Every data domain gets its own isolated route under `src/app/api/`:
 | `/api/cctv/proxy` | MJPEG stream proxy (http→https) | CORS bypass |
 | `/api/cctv/hls` | HLS stream proxy | CORS bypass |
 | `/api/cctv/stream-status` | Stream health monitoring | — |
-| `/api/earthquakes` | Merged USGS + EMSC seismic events | Keyless |
+| `/api/earthquakes` | Merged USGS + EMSC + CWA (Taiwan) seismic events | Keyless |
 | `/api/fires` | NASA FIRMS hotspot data | Keyless (key for API mode) |
 | `/api/weather` | NOAA/NWS + GDACS severe weather | Keyless |
 | `/api/air-quality` | Real-time AQI | Open AQ |
@@ -581,7 +581,7 @@ Every data domain gets its own isolated route under `src/app/api/`:
 | `/api/news` | News aggregation + risk scoring | Multiple sources |
 | `/api/live-news` | Curated stream manifest | Static |
 | `/api/infrastructure/cables` | Submarine cable GeoJSON | TeleGeography (static) |
-| `/api/infrastructure/power-plants` | Global power plant data | Open dataset |
+| `/api/infrastructure/power-plants` | Global power plants (WRI), with a dated 2026 list for Taiwan | Open dataset |
 | `/api/scm-suppliers` | Supply chain supplier risk | Multiple sources |
 | `/api/region-dossier` | Regional intelligence briefs | Aggregated |
 | `/api/stats` | Dashboard statistics | Computed |
@@ -740,6 +740,8 @@ OSIRIS is built on the open-source [OSIRIS project by simplifaisoul](https://git
 
 - **NASA FIRMS** — Fire information for resource management
 - **USGS & EMSC** — Global earthquake monitoring
+- **CWA** (Central Weather Administration, Taiwan) — Felt-earthquake reports
+- **Taipower, Taiwan Energy Administration & OpenStreetMap contributors (ODbL)** — Taiwan power plants
 - **NOAA SWPC** — Space weather prediction
 - **OpenSky Network** — Crowdsourced aviation surveillance
 - **GDELT Project** — Global event detection at scale
