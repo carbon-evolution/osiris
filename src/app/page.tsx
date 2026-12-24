@@ -68,6 +68,7 @@ import OfflineBanner from '@/components/OfflineBanner';
 const OsirisMap = dynamic(() => import('@/components/OsirisMap'), { ssr: false });
 const LayerPanel = dynamic(() => import('@/components/LayerPanel'));
 const TempLegend = dynamic(() => import('@/components/TempLegend'));
+const AirLegend = dynamic(() => import('@/components/AirLegend'));
 const VesselLegend = dynamic(() => import('@/components/VesselLegend'));
 const CameraViewer = dynamic(() => import('@/components/CameraViewer'));
 const OsintPanel = dynamic(() => import('@/components/OsintPanel'));
@@ -228,6 +229,7 @@ export default function Dashboard() {
   const [, setIsFullscreen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'layers'|'markets'|'intel'|'search'|'recon'|null>(null);
   const [mapProjection, setMapProjection] = useState<'globe'|'mercator'>('globe');
+  const [airMetric, setAirMetric] = useState('us_aqi');
   const [mapStyle, setMapStyle] = useState<'dark'|'satellite'>('dark');
   const [sweepData, setSweepData] = useState<SweepData | null>(null);
   const [scanTargets, setScanTargets] = useState<ScanTarget[]>([]);
@@ -947,6 +949,7 @@ export default function Dashboard() {
           onRightClick={handleRightClick} 
           onViewStateChange={setMapView} 
           flyToLocation={flyToLocation}
+          airMetric={airMetric}
           sweepData={sweepData}
           scanTargets={scanTargets}
           demoMode={demoMode}
@@ -1071,6 +1074,7 @@ export default function Dashboard() {
             land={!!activeLayers.temperature_land}
             landSurface={!!activeLayers.temperature_land_lst}
           />
+          <AirLegend active={!!activeLayers.air_quality} metric={airMetric} onMetric={setAirMetric} />
           <VesselLegend active={!!activeLayers.maritime} shipCount={(data.maritime_ships || []).length} />
         </div>
       )}

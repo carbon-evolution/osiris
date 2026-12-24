@@ -181,7 +181,7 @@ Layers are organized into intuitive groups in the left-hand rail. Toggle any lay
 - **Earthquakes (24h)** — USGS + EMSC + Taiwan's CWA merged and deduplicated (keyless; EMSC fills gaps in EU/Asia coverage, CWA adds felt events and local intensity in Taiwan)
 - **🔥 Active Wildfires** — NASA FIRMS (VIIRS S-NPP / NOAA-20 / NOAA-21 + MODIS) + EONET volcanic events, capped at ~3,000 hotspots for performance
 - **⛈️ Severe Weather** — NASA EONET + NOAA/NWS alerts + GDACS global cyclones/floods/droughts
-- **🌬️ Air Quality** — PM2.5 in 116 cities, coloured by US EPA level (keyless; Open-Meteo / Copernicus CAMS model values, not station readings)
+- **🌬️ Air Quality** — US and European AQI, PM2.5, PM10, ozone, NO₂, SO₂, CO, dust, UV index, CO₂, methane and more in 116 cities, plus pollen and ammonia in Europe; pick which one colours the map (keyless; Open-Meteo / Copernicus CAMS model values, not station readings)
 - **🌫️ Air Quality** — Real-time AQI measurements
 - **☀️ Space Weather** — NOAA SWPC: Kp index (geomagnetic storms), solar flares, CME alerts
 - **🌡️ Temperature Field** — Global sea-surface + land air-temperature gradient (keyless): **Sea Temp · Open-Meteo**, **Sea Temp · NOAA OISST** (ERDDAP), and **Land Temp · Open-Meteo**, plus in-situ **NOAA NDBC buoy** readings. Rendered server-side as coastline-clipped EPSG:3857 raster tiles (globe-accurate) with a NOAA `BlueWhiteRed` gradient and a live °C legend. Right-click any point for a live reading (MET Norway → Open-Meteo).
@@ -560,7 +560,7 @@ Every data domain gets its own isolated route under `src/app/api/`:
 | `/api/earthquakes` | Merged USGS + EMSC + CWA (Taiwan) seismic events | Keyless |
 | `/api/fires` | NASA FIRMS hotspot data | Keyless (key for API mode) |
 | `/api/weather` | NOAA/NWS + GDACS severe weather | Keyless |
-| `/api/air-quality` | PM2.5 in 116 cities (modelled, not station readings) | Open-Meteo (Copernicus CAMS), keyless |
+| `/api/air-quality` | AQI, pollutants, gases, UV and (Europe) pollen in 116 cities (modelled, not station readings) | Open-Meteo (Copernicus CAMS), keyless |
 | `/api/flights` | OpenSky live aircraft | Keyless |
 | `/api/flight/enrich` | adsbdb flight route enrichment | Keyless |
 | `/api/maritime` | AIS + static port/chokepoint data | Optional AIS key |
