@@ -55,6 +55,10 @@ describe('Open-Meteo variables (#113)', () => {
     expect(omQuery(SEA_VAR)).toBe('current=sea_surface_temperature');
   });
 
+  it('asks for exactly one past day when a date is given (#153)', () => {
+    expect(omQuery({ ...LAND_VAR, date: '1985-07-01' })).toBe('daily=temperature_2m_mean&timezone=auto&start_date=1985-07-01&end_date=1985-07-01');
+  });
+
   it('picks the daily value or the current value', () => {
     expect(omPick({ daily: { temperature_2m_mean: [24.5] } }, LAND_VAR)).toBe(24.5);
     expect(omPick({ current: { sea_surface_temperature: 28.1 } }, SEA_VAR)).toBe(28.1);

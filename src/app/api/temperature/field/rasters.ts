@@ -241,11 +241,14 @@ const CORALTEMP_SERVERS = [
   { url: 'https://pae-paha.pacioos.hawaii.edu/erddap/griddap/dhw_5km', variable: 'CRW_SST', left: -179.975, right: 179.975 },
 ];
 
+/** ERDDAP time selector: a past day (both SST products are stamped 12:00 UTC), or the latest. */
+const erddapTime = (date?: string) => (date ? `(${date}T12:00:00Z)` : '(last)');
+
 /** NOAA Coral Reef Watch CoralTemp (5 km, daily), strided to 0.5°. Throws when no server has it. */
-export async function fetchCoralTemp(): Promise<Raster> {
+export async function fetchCoralTemp(date?: string): Promise<Raster> {
   let lastError: unknown;
   for (const { url, variable, left, right } of CORALTEMP_SERVERS) {
-    const q = `${variable}[(last)][(89.975):10:(-89.975)][(${left}):10:(${right})]`;
+    const q = `${variable}[${erddapTime(date)}][(89.975):10:(-89.975)][(${left}):10:(${right})]`;
     try {
       return await erddapGrid(`${url}.csv0?${encodeURIComponent(q)}`, 89.975, left, 90_000);
     } catch (error) {
@@ -256,8 +259,8 @@ export async function fetchCoralTemp(): Promise<Raster> {
 }
 
 /** NOAA OISST v2.1 (0.25°, daily), strided to 0.5°. */
-export function fetchOisst(): Promise<Raster> {
-  const q = 'sst[(last)][(0.0)][(89.875):2:(-89.875)][(-179.875):2:(179.875)]';
+export function fetchOisst(date?: string): Promise<Raster> {
+  const q = `sst[${erddapTime(date)}][(0.0)][(89.875):2:(-89.875)][(-179.875):2:(179.875)]`;
   return erddapGrid(
     `https://coastwatch.pfeg.noaa.gov/erddap/griddap/ncdcOisst21Agg_LonPM180.csv0?${encodeURIComponent(q)}`,
     89.875,
@@ -284,10 +287,10 @@ const LST_W = 2880; // 0.125°
 const LST_H = 1440;
 let lstCmap: Promise<Map<number, number>> | null = null;
 
-async function gibsWorld(layer: string): Promise<Buffer | null> {
+async function gibsWorld(layer: string, date?: string): Promise<Buffer | null> {
   const url =
     'https://gibs.earthdata.nasa.gov/wms/epsg4326/best/wms.cgi?SERVICE=WMS&REQUEST=GetMap&VERSION=1.3.0' +
-    `&LAYERS=${layer}&STYLES=&FORMAT=image/png&CRS=EPSG:4326&BBOX=-90,-180,90,180&WIDTH=${LST_W}&HEIGHT=${LST_H}`;
+    `&LAYERS=${layer}&STYLES=&FORMAT=image/png&CRS=EPSG:4326&BBOX=-90,-180,90,180&WIDTH=${LST_W}&HEIGHT=${LST_H}${date ? `&TIME=${date}` : ''}`;
   try {
     const res = await fetch(url, { signal: AbortSignal.timeout(60_000), headers: UA });
     if (!res.ok || !(res.headers.get('content-type') ?? '').startsWith('image/')) return null;
@@ -303,14 +306,14 @@ async function gibsWorld(layer: string): Promise<Buffer | null> {
  * by a short dilation, then lightly smoothed. Areas with no daytime data in any of
  * them (polar night) stay empty.
  */
-export async function fetchModisLst(): Promise<Raster> {
+export async function fetchModisLst(date?: string): Promise<Raster> {
   if (!lstCmap) {
     lstCmap = fetch(LST_COLORMAP, { signal: AbortSignal.timeout(20_000), headers: UA })
       .then((r) => (r.ok ? r.text() : Promise.reject(new Error(`GIBS colormap ${r.status}`))))
       .then(parseGibsColormap);
     lstCmap.catch(() => (lstCmap = null));
   }
-  const [cmap, ...images] = await Promise.all([lstCmap, ...LST_LAYERS.map(gibsWorld)]);
+  const [cmap, ...images] = await Promise.all([lstCmap, ...LST_LAYERS.map((layer) => gibsWorld(layer, date))]);
   const r = emptyRaster(LST_W, LST_H, 90 - 180 / LST_H / 2, -180 + 360 / LST_W / 2, 360 / LST_W);
   if (!images[0]) throw new Error('GIBS WMS: latest MODIS Aqua 8-day LST unavailable');
   let n = 0;

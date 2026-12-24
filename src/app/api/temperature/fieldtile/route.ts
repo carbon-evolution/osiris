@@ -6,6 +6,7 @@ import { renderFieldGeo } from '../field/route';
 import { equirectToMercatorWorld } from '../field/mercator';
 import { resolveSource } from '../field/sources';
 import type { Domain } from '../field/render';
+import { hasDay } from '@/lib/temperatureDates';
 import { createLruCache, createSingleFlight } from '../fetching';
 
 export const dynamic = 'force-dynamic';
@@ -20,6 +21,8 @@ export const dynamic = 'force-dynamic';
  * disk + memory), then each tile is an exact power-of-two crop of that square.
  *
  * URL: /api/temperature/fieldtile?domain=ocean&source=open-meteo&z={z}&x={x}&y={y}
+ * `&date=YYYY-MM-DD` draws a past day instead of the latest (#153, see lib/temperatureDates.ts).
+ * `&check=1` starts drawing if needed and answers at once: 200 ready, 202 still drawing, 502 failed.
  */
 
 const MERC = 4096; // Web-Mercator world square (2^12 → exact crops through z=12)
@@ -36,20 +39,46 @@ const memCache = createLruCache<{ buf: Buffer; t: number }>(MEM_RASTERS);
 // remembered for 2 min so every tile on screen doesn't re-fetch it (#109).
 const renderFlight = createSingleFlight<Buffer>(2 * 60 * 1000);
 
-function mercFile(domain: Domain, source: string, step: number): string {
+/** Past days kept on disk (about 2 MB each); the ones drawn longest ago go first. */
+const MAX_PAST_FILES = 60;
+const PAST_PREFIX = 'temperature-past-';
+// Each source draws one past day at a time: a drawing needs well over 100 MB while it is made.
+const pastQueue = new Map<string, Promise<unknown>>();
+let pastWaiting = 0;
+const MAX_PAST_WAITING = 8;
+
+function drawPast<T>(source: string, fn: () => Promise<T>): Promise<T> {
+  if (pastWaiting >= MAX_PAST_WAITING) return Promise.reject(new Error('too many past days waiting to be drawn'));
+  pastWaiting++;
+  const turn = (pastQueue.get(source) ?? Promise.resolve()).then(fn).finally(() => { pastWaiting--; });
+  pastQueue.set(source, turn.catch(() => {}));
+  return turn;
+}
+
+async function prunePast(): Promise<void> {
+  const names = (await fs.readdir(CACHE_DIR)).filter((n) => n.startsWith(PAST_PREFIX));
+  if (names.length <= MAX_PAST_FILES) return;
+  const files = await Promise.all(names.map(async (n) => ({ n, t: (await fs.stat(path.join(CACHE_DIR, n))).mtimeMs })));
+  files.sort((a, b) => b.t - a.t);
+  await Promise.all(files.slice(MAX_PAST_FILES).map(({ n }) => fs.rm(path.join(CACHE_DIR, n), { force: true })));
+}
+
+function mercFile(domain: Domain, source: string, step: number, date?: string): string {
+  if (date) return path.join(CACHE_DIR, `${PAST_PREFIX}v1-${domain}-${source}-${step}-${date}.png`);
   return path.join(CACHE_DIR, `temperature-merc-v6-${domain}-${source}-${step}.png` /* v4: gridded sources + palettes (#115); older may hold partial grids (#109) */);
 }
 
 /** Get the Web-Mercator world raster (RGBA, MERC×MERC) — memory cache → disk → render. */
-async function mercatorWorld(domain: Domain, source: string, step: number): Promise<Buffer> {
-  const key = `${domain}-${source}-${step}`;
+async function mercatorWorld(domain: Domain, source: string, step: number, date?: string): Promise<Buffer> {
+  const key = `${domain}-${source}-${step}${date ? `-${date}` : ''}`;
+  const ttlMs = date ? Infinity : TTL_MS; // a past day does not change
   const hit = memCache.get(key);
-  if (hit && Date.now() - hit.t < TTL_MS) return hit.buf;
+  if (hit && Date.now() - hit.t < ttlMs) return hit.buf;
 
-  const file = mercFile(domain, source, step);
+  const file = mercFile(domain, source, step, date);
   try {
     const stat = await fs.stat(file);
-    if (Date.now() - stat.mtimeMs < TTL_MS) {
+    if (Date.now() - stat.mtimeMs < ttlMs) {
       const raw = await sharp(await fs.readFile(file)).ensureAlpha().raw().toBuffer();
       memCache.set(key, { buf: raw, t: stat.mtimeMs });
       return raw;
@@ -58,18 +87,20 @@ async function mercatorWorld(domain: Domain, source: string, step: number): Prom
     /* not cached */
   }
 
-  return renderFlight(key, () => renderWorld(key, domain, source, step, file));
+  const draw = () => renderWorld(key, domain, source, step, file, date);
+  return renderFlight(key, date ? () => drawPast(source, draw) : draw);
 }
 
-async function renderWorld(key: string, domain: Domain, source: string, step: number, file: string): Promise<Buffer> {
+async function renderWorld(key: string, domain: Domain, source: string, step: number, file: string, date?: string): Promise<Buffer> {
   // Render the equirectangular field, then reproject to a Web-Mercator world square.
-  const geoPng = await renderFieldGeo(domain, source, step);
+  const geoPng = await renderFieldGeo(domain, source, step, date);
   const { data, info } = await sharp(geoPng).ensureAlpha().raw().toBuffer({ resolveWithObject: true });
   const merc = equirectToMercatorWorld(data, info.width, info.height, MERC);
   memCache.set(key, { buf: merc, t: Date.now() });
   try {
     await fs.mkdir(CACHE_DIR, { recursive: true });
     await fs.writeFile(file, await sharp(merc, { raw: { width: MERC, height: MERC, channels: 4 } }).png().toBuffer());
+    if (date) await prunePast();
   } catch {
     /* best-effort */
   }
@@ -81,6 +112,15 @@ export async function GET(req: Request) {
   const step = clampStep(p.get('step'));
   const domain: Domain = p.get('domain') === 'land' ? 'land' : 'ocean';
   const source = resolveSource(domain, p.get('source'));
+  const date = p.get('date') || undefined;
+  if (date && !hasDay(source, date)) return new Response('no data for this date', { status: 404 });
+  if (p.get('check') === '1') {
+    const state = await Promise.race([
+      mercatorWorld(domain, source, step, date).then(() => 200, () => 502),
+      new Promise<number>((r) => setTimeout(r, 1000, 202)),
+    ]);
+    return new Response(null, { status: state, headers: { 'Cache-Control': 'no-store' } });
+  }
   const z = Number(p.get('z'));
   const x = Number(p.get('x'));
   const y = Number(p.get('y'));
@@ -92,7 +132,7 @@ export async function GET(req: Request) {
   if (x < 0 || x >= n || y < 0 || y >= n) return new Response('tile out of range', { status: 400 });
 
   try {
-    const world = await mercatorWorld(domain, source, step);
+    const world = await mercatorWorld(domain, source, step, date);
     const size = MERC >> z; // exact: MERC is a power of two
     const tile = await sharp(world, { raw: { width: MERC, height: MERC, channels: 4 } })
       .extract({ left: x * size, top: y * size, width: size, height: size })

@@ -15,6 +15,7 @@ import {
 import type { Layer } from '@deck.gl/core';
 import { flagFromMmsi, aisTypeLabel } from '@/lib/maritime/vesselMeta';
 import { escDeep, parseEsc, jsArg, safeUrl } from '@/lib/htmlSafety';
+import { mapQuery, TEMP_LAYERS, tileUrl } from '@/lib/temperatureLayers';
 import { DATASETS, levelOf } from '@/lib/airQuality';
 import type { DashboardData, GeoRow, NewsItem, SatelliteRow, ScanTarget, SweepData, SweepDevice, OsirisIntelEntity } from '@/lib/dashboard/types';
 import type { EnrichResult as FlightEnrichResult } from '@/app/api/flight/enrich/route';
@@ -43,6 +44,10 @@ interface OsirisMapProps {
   flyToLocation?: { lat: number; lng: number; ts: number } | null;
   /** Dataset that colours the air quality dots (a key from src/lib/airQuality.ts). */
   airMetric?: string;
+  /** Past day for the temperature layers; empty = latest. */
+  tempDate?: string;
+  /** Temperature maps the server has ready (see lib/useDrawnMaps.ts). */
+  drawnMaps?: Record<string, 'ready' | 'failed'>;
   projection?: 'mercator' | 'globe';
   mapStyle?: string;
   sweepData?: SweepData | null;
@@ -105,7 +110,7 @@ function splitTrackFeatures(track: [number, number][], color: string): GeoJSON.F
 // defaults to pixelRatio 1, which the GPU upscales on a 2× display → blur.
 const ICON_DPR = 2;
 
-function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightClick, onViewStateChange, flyToLocation, airMetric = 'us_aqi', projection = 'globe', mapStyle = 'dark', sweepData, scanTargets = [], demoMode = false, theme = 'core' }: OsirisMapProps) {
+function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightClick, onViewStateChange, flyToLocation, airMetric = 'us_aqi', tempDate = '', drawnMaps, projection = 'globe', mapStyle = 'dark', sweepData, scanTargets = [], demoMode = false, theme = 'core' }: OsirisMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
@@ -2062,7 +2067,14 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     if (!mapReady || !mapRef.current) return;
     const map = mapRef.current;
 
-    const ensureField = (layerId: string, sourceId: string, tilesUrl: string, on: boolean) => {
+    TEMP_LAYERS.forEach((layer) => {
+      const { layerId, sourceId } = layer;
+      const query = mapQuery(layer, tempDate);
+      const tilesUrl = tileUrl(query);
+      // Hidden until its map for the chosen day is ready: any other map would pass for that day.
+      const on = !!activeLayers[layer.key] && drawnMaps?.[query] === 'ready';
+      const existing = map.getSource(sourceId) as maplibregl.RasterTileSource | undefined;
+      if (on && existing && existing.tiles[0] !== tilesUrl) existing.setTiles([tilesUrl]);
       if (on && !map.getLayer(layerId)) {
         try {
           if (!map.getSource(sourceId)) {
@@ -2074,13 +2086,8 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         } catch (e) { console.error(`[OSIRIS] ${layerId} init failed:`, e); }
       }
       setVis([layerId], on);
-    };
-
-    ensureField('temp-ocean-field', 'temp-ocean-src', '/api/temperature/fieldtile?domain=ocean&source=noaa-coraltemp&z={z}&x={x}&y={y}', !!activeLayers.temperature_sea);
-    ensureField('temp-ocean-oisst-field', 'temp-ocean-oisst-src', '/api/temperature/fieldtile?domain=ocean&source=noaa-oisst&z={z}&x={x}&y={y}', !!activeLayers.temperature_sea_oisst);
-    ensureField('temp-land-field', 'temp-land-src', '/api/temperature/fieldtile?domain=land&source=open-meteo&z={z}&x={x}&y={y}', !!activeLayers.temperature_land);
-    ensureField('temp-land-lst-field', 'temp-land-lst-src', '/api/temperature/fieldtile?domain=land&source=nasa-modis-lst&z={z}&x={x}&y={y}', !!activeLayers.temperature_land_lst);
-  }, [mapReady, activeLayers.temperature_sea, activeLayers.temperature_sea_oisst, activeLayers.temperature_land, activeLayers.temperature_land_lst, setVis]);
+    });
+  }, [mapReady, activeLayers, tempDate, drawnMaps, setVis]);
 
   // NDBC buoys — in-situ sea/air temperature station markers.
   useEffect(() => {

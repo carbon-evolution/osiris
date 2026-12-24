@@ -88,24 +88,25 @@ async function readFresh(file: string): Promise<Buffer | null> {
  * (`../fieldtile`) reprojects this into a Web-Mercator world raster so the layer
  * registers correctly on the globe; this route serves it directly for debugging.
  */
-export function renderFieldGeo(domain: Domain, source: string, step: number): Promise<Buffer> {
-  return render(domain, source, step, 'geo');
+export function renderFieldGeo(domain: Domain, source: string, step: number, date?: string): Promise<Buffer> {
+  return render(domain, source, step, 'geo', date);
 }
 
-async function render(domain: Domain, source: string, step: number, proj: Proj): Promise<Buffer> {
+async function render(domain: Domain, source: string, step: number, proj: Proj, date?: string): Promise<Buffer> {
   // Gridded sources are drawn directly (#115). CoralTemp falls back to Open-Meteo.
   if (isRasterSource(source)) {
     try {
-      return await renderRaster(await getDomainRaster(source), domain, proj);
+      return await renderRaster(await getDomainRaster(source, date), domain, proj);
     } catch (error) {
-      const fallback = rasterFallback(source);
+      // The fallback only knows today: never paint it as a past day (#153).
+      const fallback = date ? undefined : rasterFallback(source);
       if (!fallback) throw error;
       console.warn(`[OSIRIS] temperature: ${source} unavailable, using ${fallback}:`, String(error));
       source = fallback;
     }
   }
 
-  const points = await getDomainPoints(domain, source, step);
+  const points = await getDomainPoints(domain, source, step, date);
 
   // proj=merc spaces rows in Web-Mercator; proj=geo keeps linear latitude (geographic).
   const rowLatInterp = proj === 'merc' ? mercatorRowLats(INTERP_H, LAT_TOP) : undefined;

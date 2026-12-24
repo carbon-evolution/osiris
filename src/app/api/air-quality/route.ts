@@ -1,4 +1,5 @@
 import { withCache } from '@/lib/feeds/serve';
+import { openMeteoFetch } from '@/lib/openMeteoFetch';
 import { NextResponse } from 'next/server';
 import { EUROPE_DATASETS, GLOBAL_DATASETS, type Dataset } from '@/lib/airQuality';
 import { fetchWithRetry } from '../temperature/fetching';
@@ -19,7 +20,7 @@ import {
  */
 async function load(cities: typeof ALL_CITIES, datasets: readonly Dataset[]): Promise<CityForecast[]> {
   const res = await fetchWithRetry(
-    () => fetch(airQualityUrl(cities, datasets), { signal: AbortSignal.timeout(25000) }),
+    () => openMeteoFetch(airQualityUrl(cities, datasets), 25000),
     { attempts: 3, maxDelayMs: 20000 },
   );
   if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);

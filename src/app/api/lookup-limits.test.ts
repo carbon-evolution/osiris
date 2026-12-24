@@ -24,6 +24,8 @@ const LOOKUPS: [string, string, () => Promise<unknown>][] = [
   ['flight/enrich', 'callsign=EVA25', () => import('./flight/enrich/route')],
   ['flights/tracks', 'icao24=899123', () => import('./flights/tracks/route')],
   ['satellites/enrich', 'noradId=25544', () => import('./satellites/enrich/route')],
+  ['climate', 'lat=25&lng=121.5', () => import('./climate/route')],
+  ['climate/history', 'lat=25&lng=121.5', () => import('./climate/history/route')],
   ['temperature/point', 'lat=25&lon=121', () => import('./temperature/point/route')],
 ];
 
