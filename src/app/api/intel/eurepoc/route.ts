@@ -1,89 +1,70 @@
 import { NextResponse } from 'next/server';
-import { INTEL_PATHS, readText, parseCsv, indexMap } from '@/lib/intelSources';
+import { loadEurepoc, searchIncidents } from '@/lib/eurepoc';
 import { centroidFor } from '@/lib/countryCentroids';
 
 export const dynamic = 'force-dynamic';
 
+const count = (value: string | null, fallback: number) => {
+  const n = parseInt(value ?? '', 10);
+  return Number.isFinite(n) && n > 0 ? Math.min(n, 10_000) : fallback;
+};
+
 /**
- * OSIRIS ← EuRepoC global cyber-incident dataset (local CSV).
- * Emits GeoJSON points placed at the receiver country's centroid, deduplicated
- * by incident_id (the CSV is one row per attribution). Query params:
- *   ?since=YYYY  (default 2018)   ?limit=N (default 1500)
+ * OSIRIS ← EuRepoC cyber incidents (local CSV), newest first.
+ *   default       GeoJSON points at the victim country's centroid: ?since=YYYY (2018) ?limit=N (5000)
+ *   ?view=list    plain list, including incidents in several countries: ?q=words ?limit=N (100)
  */
 export async function GET(req: Request) {
-  const url = new URL(req.url);
-  const since = parseInt(url.searchParams.get('since') ?? '2018', 10);
-  const limit = Math.min(parseInt(url.searchParams.get('limit') ?? '1500', 10), 5000);
-
-  const text = await readText(INTEL_PATHS.eurepocCsv());
-  if (!text) {
-    return NextResponse.json(
-      { features: [], error: 'EuRepoC dataset not found — check OPENCODE_ROOT' },
-      { status: 503 },
-    );
-  }
+  const { searchParams } = new URL(req.url);
+  const list = searchParams.get('view') === 'list';
+  const limit = count(searchParams.get('limit'), list ? 100 : 5000);
 
   try {
-    const { header, rows } = parseCsv(text);
-    const ix = indexMap(header);
-    const get = (r: string[], k: string) => (ix[k] != null ? (r[ix[k]] ?? '').trim() : '');
+    const data = await loadEurepoc();
+    if (!data) {
+      return NextResponse.json({ features: [], items: [], error: 'EuRepoC dataset not found: check OPENCODE_ROOT' }, { status: 503 });
+    }
+    const { incidents, source } = data;
 
-    const seen = new Set<string>();
+    if (list) {
+      const found = searchIncidents(incidents, (searchParams.get('q') ?? '').slice(0, 100));
+      return NextResponse.json({ items: found.slice(0, limit), total: found.length, all: incidents.length, source });
+    }
+
+    const since = count(searchParams.get('since'), 2018);
     const features: Array<Record<string, unknown>> = [];
-    let placed = 0;
-
-    for (const r of rows) {
-      const id = get(r, 'incident_id');
-      if (!id || seen.has(id)) continue;
-
-      const start = get(r, 'start_date');
-      const year = parseInt((start.match(/\d{4}/) ?? ['0'])[0], 10);
+    for (const i of incidents) {
+      if (features.length >= limit) break;
+      const year = Number(i.start.slice(0, 4));
       if (year && year < since) continue;
-
-      const alpha2 = get(r, 'receiver_country_alpha_2_code');
-      const c = centroidFor(alpha2);
+      const c = centroidFor(i.alpha2);
       if (!c) continue; // unmapped / multi-country incidents skipped on the map
-      seen.add(id);
 
       // Stable per-incident jitter so co-located incidents don't fully overlap.
-      const h = [...id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
+      const h = [...i.id].reduce((a, ch) => (a * 31 + ch.charCodeAt(0)) >>> 0, 7);
       const jLng = ((h % 1000) / 1000 - 0.5) * 3;
       const jLat = (((h >> 10) % 1000) / 1000 - 0.5) * 3;
-
-      const type = get(r, 'incident_type') || 'Cyber incident';
       const color =
-        /disrupt|destruct|sabotage|wiper/i.test(type) ? '#D32F2F' :
-        /espionage|exfiltration|hijack/i.test(type) ? '#FF6D00' : '#FBC02D';
+        /disrupt|destruct|sabotage|wiper/i.test(i.type) ? '#D32F2F' :
+        /espionage|exfiltration|hijack/i.test(i.type) ? '#FF6D00' : '#FBC02D';
 
       features.push({
         type: 'Feature',
         geometry: { type: 'Point', coordinates: [c[0] + jLng, c[1] + jLat] },
         properties: {
-          id,
-          name: get(r, 'name') || `Incident ${id}`,
-          incident_type: type,
-          start_date: start,
-          year,
-          receiver_country: get(r, 'receiver_country'),
-          receiver_category: get(r, 'receiver_category'),
-          initiator_country: get(r, 'initiator_country'),
-          initiator_category: get(r, 'initiator_category'),
-          color,
-          source: 'EuRepoC',
+          id: i.id, name: i.name, incident_type: i.type, start_date: i.start, year,
+          receiver_country: i.country, receiver_category: i.sector,
+          initiator_country: i.initiator, initiator_category: i.initiatorCategory,
+          color, source: 'EuRepoC',
         },
       });
-      if (++placed >= limit) break;
     }
-
-    features.sort((a, b) =>
-      Number((b.properties as { year: number }).year) - Number((a.properties as { year: number }).year));
-
     return NextResponse.json(
-      { features, stats: { incidents: features.length, since }, source: 'EuRepoC global dataset 1.3 (local)' },
+      { features, stats: { incidents: features.length, since }, source },
       { headers: { 'Cache-Control': 'public, s-maxage=3600' } },
     );
   } catch (e) {
     console.error('[OSIRIS] eurepoc error:', e instanceof Error ? e.message : e);
-    return NextResponse.json({ features: [], error: 'EuRepoC parse failed' }, { status: 500 });
+    return NextResponse.json({ features: [], items: [], error: 'EuRepoC parse failed' }, { status: 500 });
   }
 }

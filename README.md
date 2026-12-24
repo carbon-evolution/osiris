@@ -113,6 +113,8 @@ Intel panel. Results render on a self-contained dark card, readable in both them
 
 ## 🆕 Recent Updates
 
+**Latest EuRepoC incidents (December 2026):** the Local Intel panel has a searchable **EuRepoC** tab with the newest incidents and publications, and the map layer uses a newer table export when there is one ([#163](https://github.com/carbon-evolution/osiris/issues/163)).
+
 **OT/ICS news and alerts from THOTH (December 2026):** the Local Intel panel has a **News** tab by topic, Live Alerts has a **Cyber** filter, and the local OT datasets now load in Docker ([#161](https://github.com/carbon-evolution/osiris/issues/161)).
 
 **Malware feeds without a key (December 2026):** C2IntelFeeds and ViriBack control servers on the malware map, malware samples from MalwareBazaar and Botvrij.eu in the Cyber Intel panel's **Samples** tab ([#159](https://github.com/carbon-evolution/osiris/issues/159)), and a URLhaus host and URL lookup that works without a key ([#157](https://github.com/carbon-evolution/osiris/issues/157)).
@@ -484,7 +486,8 @@ Surfaces local OSINT/CTI datasets (configurable via `OPENCODE_ROOT`) directly in
 
 | Route | Source | Surface |
 |-------|--------|---------|
-| `/api/intel/eurepoc` | EuRepoC global cyber-incident dataset | map layer (country-centroid points) |
+| `/api/intel/eurepoc` | EuRepoC cyber incidents: `threat-intel/eurepoc/eurepoc_latest.csv` (an export of [their table](https://eurepoc.eu/table-view/) in the 1.3 column names) when present, else dataset 1.3. Not included here: EuRepoC's terms cover personal and non-commercial use | map layer (country-centroid points), Local Intel panel (`?view=list`) |
+| `/api/intel/eurepoc-news` | titles and links of EuRepoC's newest publications | Local Intel panel |
 | `/api/thoth` | cyber news by topic from a local [THOTH](https://github.com/carbon-evolution/THOTH) stack | Local Intel panel (News), Live Alerts (Cyber) |
 | `/api/intel/otcad` | OT/ICS historical attack catalogue | Local Intel panel |
 | `/api/intel/ics-advisories` | CISA ICS-CERT advisories | Local Intel panel |
