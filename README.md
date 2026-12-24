@@ -113,9 +113,9 @@ Intel panel. Results render on a self-contained dark card, readable in both them
 
 ## 🆕 Recent Updates
 
-**Latest EuRepoC incidents (December 2026):** the Local Intel panel has a searchable **EuRepoC** tab with the newest incidents and publications, and the map layer uses a newer table export when there is one ([#163](https://github.com/carbon-evolution/osiris/issues/163)).
+**Latest EuRepoC incidents (December 2026):** the Local Intel panel (database icon on the right) has an **EuRepoC** tab: newest incidents first, a search by country, victim or attack type, and links to EuRepoC's newest publications. The **Cyber Incidents (EuRepoC)** map layer uses the same file ([how to update it](#keeping-the-local-datasets-current), [#163](https://github.com/carbon-evolution/osiris/issues/163)).
 
-**OT/ICS news and alerts from THOTH (December 2026):** the Local Intel panel has a **News** tab by topic, Live Alerts has a **Cyber** filter, and the local OT datasets now load in Docker ([#161](https://github.com/carbon-evolution/osiris/issues/161)).
+**OT/ICS news and alerts from THOTH (December 2026):** the Local Intel panel has a **News** tab by topic, starting on OT/ICS, with an English-only switch. Live Alerts (triangle icon) has a **Cyber** filter with the critical and high items of the last 7 days, and the local OT datasets now load in Docker ([#161](https://github.com/carbon-evolution/osiris/issues/161)).
 
 **Malware feeds without a key (December 2026):** C2IntelFeeds and ViriBack control servers on the malware map, malware samples from MalwareBazaar and Botvrij.eu in the Cyber Intel panel's **Samples** tab ([#159](https://github.com/carbon-evolution/osiris/issues/159)), and a URLhaus host and URL lookup that works without a key ([#157](https://github.com/carbon-evolution/osiris/issues/157)).
 
@@ -486,7 +486,7 @@ Surfaces local OSINT/CTI datasets (configurable via `OPENCODE_ROOT`) directly in
 
 | Route | Source | Surface |
 |-------|--------|---------|
-| `/api/intel/eurepoc` | EuRepoC cyber incidents: `threat-intel/eurepoc/eurepoc_latest.csv` (an export of [their table](https://eurepoc.eu/table-view/) in the 1.3 column names) when present, else dataset 1.3. Not included here: EuRepoC's terms cover personal and non-commercial use | map layer (country-centroid points), Local Intel panel (`?view=list`) |
+| `/api/intel/eurepoc` | EuRepoC cyber incidents: `threat-intel/eurepoc/eurepoc_latest.csv` when present, else dataset 1.3 | map layer (country-centroid points), Local Intel panel (`?view=list`) |
 | `/api/intel/eurepoc-news` | titles and links of EuRepoC's newest publications | Local Intel panel |
 | `/api/thoth` | cyber news by topic from a local [THOTH](https://github.com/carbon-evolution/THOTH) stack | Local Intel panel (News), Live Alerts (Cyber) |
 | `/api/intel/otcad` | OT/ICS historical attack catalogue | Local Intel panel |
@@ -495,6 +495,22 @@ Surfaces local OSINT/CTI datasets (configurable via `OPENCODE_ROOT`) directly in
 | `/api/intel/findings` 🔑 | DefectDojo (`DEFECTDOJO_TOKEN`) | API only |
 
 🔑 Your own security data: on production builds these two need `SCANNER_ACCESS_TOKEN` in the `X-Scanner-Token` header (`SCANNER_ALLOW_ANONYMOUS` does not open them). `npm run osiris` on this machine needs no token.
+
+#### Keeping the local datasets current
+
+The datasets are not part of this repo and don't update by themselves. They live in `threat-intel/` under `OPENCODE_ROOT`; in Docker, set `OSIRIS_THREAT_INTEL_DIR` in `.env` to that folder and start with `docker-compose.local-data.yml`. OSIRIS picks up a changed file without a restart.
+
+| Data | File in `threat-intel/` | How to update |
+|------|-------------------------|---------------|
+| ICS advisories | `ics-advisory-project/ICS-CERT_ADV/CISA_ICS_ADV_Master.csv` | `git pull` in a clone of [ICS-Advisory-Project](https://github.com/icsadvprj/ICS-Advisory-Project) |
+| EuRepoC incidents | `eurepoc/eurepoc_latest.csv` | press **Download filtered data** on [EuRepoC's table](https://eurepoc.eu/table-view/) and save it as CSV with the columns below |
+| EuRepoC, older release | `eurepoc/eurepoc_global_dataset_1.3.csv` | `eurepoc_global_dataset_1_3.csv` from [Zenodo](https://zenodo.org/records/14965395), renamed; used when there is no `eurepoc_latest.csv` |
+| OT/ICS attack history | `otcad/cyberattacks.json` | `git pull` in a clone of [OTCAD](https://github.com/bvcyber/OTCAD) |
+| THOTH news | none | collected by THOTH; the panels say so when it isn't reachable |
+
+`eurepoc_latest.csv` needs these columns: `incident_id`, `name`, `description`, `start_date` (YYYY-MM-DD), `incident_type`, `receiver_name`, `receiver_country`, `receiver_country_alpha_2_code`, `receiver_category`, `initiator_country`, `initiator_category`, `sources_url`. All but `sources_url` are named as in dataset 1.3. In the download, `ID` is `incident_id`, and there is no country code: add it, because incidents without one are listed but not placed on the map. Incidents in several countries are only listed too.
+
+EuRepoC allows downloads for personal, scientific and non-commercial use; other use needs the [consent of Heidelberg University](https://eurepoc.eu/legal-notice/). Don't commit or republish its data.
 
 ### Security
 
@@ -554,7 +570,7 @@ src/
 │   ├── EntityGraphPanel.tsx # Force-directed relationship graph
 │   ├── CacheBadges.tsx      # Per-feed freshness badges (X-OSIRIS-* headers)
 │   ├── OfflineBanner.tsx    # "Serving cached intelligence" banner
-│   ├── LocalIntelPanel.tsx  # Local OTCAD / ICS-CERT / recon datasets
+│   ├── LocalIntelPanel.tsx  # THOTH news, EuRepoC, OTCAD, ICS-CERT, recon
 │   ├── IntelFeed.tsx · MarketsPanel.tsx · LiveAlerts.tsx
 │   ├── SearchBar.tsx · SharePanel.tsx · ViewPresets.tsx · GlobalStatusBar.tsx
 │   ├── CameraViewer.tsx · KeyboardShortcuts.tsx · ScaleBar.tsx · ErrorBoundary.tsx
