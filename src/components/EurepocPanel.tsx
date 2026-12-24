@@ -4,7 +4,7 @@ import { useEffect, useState } from 'react';
 import { ExternalLink } from 'lucide-react';
 import type { EurepocIncident, EurepocPost } from '@/lib/eurepoc';
 
-interface List { items: EurepocIncident[]; total: number; all: number; error?: string }
+interface List { q: string; items: EurepocIncident[]; total: number; all: number; error?: string }
 
 /** The EuRepoC tab of the Local Intel panel: new publications, then incidents, newest first. */
 export default function EurepocPanel() {
@@ -21,8 +21,8 @@ export default function EurepocPanel() {
     const t = setTimeout(() => {
       fetch(`/api/intel/eurepoc?view=list&q=${encodeURIComponent(q)}`)
         .then((r) => r.json())
-        .then((d) => { if (!cancelled) setList(d); })
-        .catch(() => { if (!cancelled) setList({ items: [], total: 0, all: 0, error: 'OSIRIS is not reachable' }); });
+        .then((d) => { if (!cancelled) setList({ ...d, q }); })
+        .catch(() => { if (!cancelled) setList({ q, items: [], total: 0, all: 0, error: 'OSIRIS is not reachable' }); });
     }, q ? 300 : 0);
     return () => { cancelled = true; clearTimeout(t); };
   }, [q]);
@@ -45,7 +45,7 @@ export default function EurepocPanel() {
       {list?.error && <div className="text-center text-[var(--text-muted)] py-6 text-[9px]">{list.error}</div>}
       {list && !list.error && (
         <div className="text-[8px] text-[var(--text-muted)] mb-1.5">
-          {list.total > list.items.length ? `Newest ${list.items.length} of ${list.total.toLocaleString('en')}` : `${list.total} found`} · source: EuRepoC
+          {list.q !== q ? 'Searching…' : list.total > list.items.length ? `Newest ${list.items.length} of ${list.total.toLocaleString('en')}` : `${list.total} found`} · source: EuRepoC
         </div>
       )}
 

@@ -1,3 +1,4 @@
+import { promises as fs } from 'node:fs';
 import { INTEL_PATHS, readText, parseCsv, indexMap } from './intelSources';
 
 export interface EurepocIncident {
@@ -60,12 +61,26 @@ export function searchIncidents(all: EurepocIncident[], q: string): EurepocIncid
   });
 }
 
-/** The newer export when there is one, else dataset 1.3; null when neither file is readable. */
-export async function loadEurepoc(): Promise<{ incidents: EurepocIncident[]; source: string } | null> {
-  const latest = await readText(INTEL_PATHS.eurepocLatest());
-  if (latest) return { incidents: parseIncidents(latest), source: 'EuRepoC table export (local)' };
-  const old = await readText(INTEL_PATHS.eurepocCsv());
-  return old ? { incidents: parseIncidents(old), source: 'EuRepoC global dataset 1.3 (local)' } : null;
+interface Dataset { incidents: EurepocIncident[]; source: string }
+let loaded: { key: string; data: Dataset } | null = null;
+
+/** The newer export when there is one, else dataset 1.3; null when neither is readable. Parsed again only when the file changes. */
+export async function loadEurepoc(): Promise<Dataset | null> {
+  const files = [
+    { file: INTEL_PATHS.eurepocLatest(), source: 'EuRepoC table export (local)' },
+    { file: INTEL_PATHS.eurepocCsv(), source: 'EuRepoC global dataset 1.3 (local)' },
+  ];
+  for (const { file, source } of files) {
+    const stat = await fs.stat(file).catch(() => null);
+    if (!stat?.size) continue;
+    const key = `${file}:${stat.mtimeMs}:${stat.size}`;
+    if (loaded?.key === key) return loaded.data;
+    const text = await readText(file);
+    if (!text) continue;
+    loaded = { key, data: { incidents: parseIncidents(text), source } };
+    return loaded.data;
+  }
+  return null;
 }
 
 export interface EurepocPost { title: string; url: string; date: string }
