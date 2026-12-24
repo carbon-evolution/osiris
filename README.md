@@ -113,7 +113,7 @@ Intel panel. Results render on a self-contained dark card, readable in both them
 
 ## 🆕 Recent Updates
 
-**Malware feeds without a key (December 2026):** C2IntelFeeds and ViriBack control servers on the malware map, Botvrij.eu file hashes in `/api/malware`, and a URLhaus host and URL lookup that works without a key ([#157](https://github.com/carbon-evolution/osiris/issues/157)).
+**Malware feeds without a key (December 2026):** C2IntelFeeds and ViriBack control servers on the malware map, malware samples from MalwareBazaar and Botvrij.eu in the Cyber Intel panel's **Samples** tab ([#159](https://github.com/carbon-evolution/osiris/issues/159)), and a URLhaus host and URL lookup that works without a key ([#157](https://github.com/carbon-evolution/osiris/issues/157)).
 
 **Climate history, air quality and Taiwan data (December 2026):**
 
