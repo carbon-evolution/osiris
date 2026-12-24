@@ -2,12 +2,14 @@ import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 import { logRouteError } from '@/lib/errors';
+import { listedHost, urlhausHosts } from '@/lib/feeds/keylessMalware';
 
 export const dynamic = 'force-dynamic';
 
 /**
  * URLhaus (abuse.ch) — Individual Malware URL / Host / Payload Lookup
- * Free API, no key required for public endpoints.
+ * Free API, but it needs a key (URLHAUS_KEY). Without one, host and URL lookups use the
+ * public urlhaus-filter list of malware hosts, and hash lookups answer needs_key.
  * 
  * Endpoints:
  *   /v1/host/<host>        — all URLs known for a host (IP or domain)
@@ -44,6 +46,29 @@ const uhHeaders: Record<string, string> = {
   ...(URLHAUS_KEY ? { 'Auth-Key': URLHAUS_KEY } : {}),
 };
 
+/**
+ * Lookup without a key. The list holds whole malware sites only, not single links on
+ * shared sites such as GitHub, so a miss leaves `malicious` out: it does not mean clean.
+ */
+async function lookupWithoutKey(type: 'host' | 'url', query: string) {
+  let host = query;
+  if (type === 'url') {
+    try { host = new URL(query).hostname; } catch { return NextResponse.json({ error: 'Not a valid URL' }, { status: 400 }); }
+  }
+  const listed = listedHost(await urlhausHosts(), host);
+  return NextResponse.json({
+    source: 'urlhaus-filter (URLhaus data, no key)',
+    query,
+    type,
+    found: Boolean(listed),
+    ...(listed ? { malicious: true, threat: 'malware_download', status: 'online', host: listed } : {}),
+    note: listed
+      ? `${listed} is on the URLhaus list of online malware sites. Add a free abuse.ch key for the links and files found there.`
+      : 'Not on the list of online malware sites. This does not prove it is safe: single links on shared sites are not covered without a free abuse.ch key.',
+    timestamp: new Date().toISOString(),
+  });
+}
+
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const host = searchParams.get('host');
@@ -68,9 +93,11 @@ async function _GET(req: Request) {
 
     // abuse.ch requires a key for lookups — fail clearly instead of a vague 502.
     if (!URLHAUS_KEY) {
+      if (host) return await lookupWithoutKey('host', host);
+      if (url) return await lookupWithoutKey('url', url);
       return NextResponse.json({
         source: 'URLhaus (abuse.ch)',
-        error: 'URLhaus API key required — abuse.ch now mandates authentication. Get a free key at https://auth.abuse.ch and set URLHAUS_KEY in .env.local.',
+        error: 'URLhaus API key required for hash lookups — abuse.ch now mandates authentication. Get a free key at https://auth.abuse.ch and set URLHAUS_KEY in .env.local.',
         needs_key: true,
         timestamp: new Date().toISOString(),
       }, { status: 503 });

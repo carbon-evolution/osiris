@@ -297,7 +297,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           let ip = '', verdict = '', malicious = false;
           let lat: number | undefined, lng: number | undefined;
           if (tab === 'phone') { lat = data.lat; lng = data.lng; verdict = data.valid ? (data.region || 'valid') : 'invalid'; }
-          else if (tab === 'urlhaus') { ip = String(pd.query || query).replace(/^https?:\/\//, '').split('/')[0].split(':')[0]; malicious = pd.malicious === true; verdict = malicious ? `malware (${pd.total_urls} URLs)` : 'clean'; }
+          else if (tab === 'urlhaus') { ip = String(pd.query || query).replace(/^https?:\/\//, '').split('/')[0].split(':')[0]; malicious = pd.malicious === true; verdict = malicious ? (pd.total_urls ? `malware (${pd.total_urls} URLs)` : 'malware') : pd.malicious === false ? 'clean' : 'not listed'; }
           else if (tab === 'ismalicious') { ip = query; malicious = pd.malicious === true; verdict = malicious ? 'malicious' : 'clean'; }
           else if (tab === 'dnsthreat') { ip = (pd.resolved_ips && pd.resolved_ips[0]) || query; malicious = !!(pd.risk_level && pd.risk_level !== 'LOW'); verdict = `risk ${pd.risk_level || '?'}`; }
           else if (tab === 'shodan') { ip = pd.ip || query; malicious = (pd.vulns?.length || 0) > 0; verdict = `${pd.ports?.length || 0} ports · ${pd.vulns?.length || 0} CVEs`; }
@@ -863,6 +863,8 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
           <ResultRow label="Malicious" value={r.malicious !== undefined ? (r.malicious ? 'YES' : 'NO') : undefined} color={r.malicious ? '#FF3D3D' : '#00E676'} />
           {r.total_urls !== undefined && <ResultRow label="Total URLs" value={r.total_urls} color={r.total_urls > 0 ? '#FF3D3D' : '#00E676'} />}
 
+          {r.note && <div className="my-1.5 text-[9px] font-mono leading-relaxed text-[var(--text-secondary)]">{r.note}</div>}
+
           {r.type === 'hash' && (
             <>
               <SectionHeader title="PAYLOAD DETAILS" icon={Bug} color="#FF9500" />
@@ -956,7 +958,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
               </a>
             </div>
           )}
-          {renderFallbackExcluding(['source','query','type','malicious','total_urls','urls','urlhaus_reference','md5','sha1','sha256','file_type','signature','first_seen','last_seen','tags','threat','status','host','date_added','last_online','filename','found','urlhaus_id','payload','timestamp'])}
+          {renderFallbackExcluding(['source','query','type','malicious','total_urls','urls','urlhaus_reference','md5','sha1','sha256','file_type','signature','first_seen','last_seen','tags','threat','status','host','date_added','last_online','filename','found','urlhaus_id','payload','note','timestamp'])}
         </div>
       );
     }

@@ -113,6 +113,8 @@ Intel panel. Results render on a self-contained dark card, readable in both them
 
 ## 🆕 Recent Updates
 
+**Malware feeds without a key (December 2026):** C2IntelFeeds and ViriBack control servers on the malware map, Botvrij.eu file hashes in `/api/malware`, and a URLhaus host and URL lookup that works without a key ([#157](https://github.com/carbon-evolution/osiris/issues/157)).
+
 **Climate history, air quality and Taiwan data (December 2026):**
 
 - **Temperature maps for past days** — pick a date in the legend and the sea and land layers redraw for that day ([#154](https://github.com/carbon-evolution/osiris/pull/154)).
@@ -225,7 +227,10 @@ Layers are organized into intuitive groups in the left-hand rail. Toggle any lay
 | **Spamhaus DROP** | Malicious CIDR blocks | ❌ |
 | **Tor Exit Nodes** | Live node list | ❌ |
 | **MITRE ATT&CK** | STIX tactical groups & techniques | ❌ |
-| **abuse.ch URLhaus** | Malware distribution hosts/URLs | Free Auth-Key (`URLHAUS_KEY`) |
+| **abuse.ch URLhaus** | Malware distribution hosts/URLs | Free Auth-Key (`URLHAUS_KEY`); without it, host and URL lookups use the public [urlhaus-filter](https://gitlab.com/malware-filter/urlhaus-filter) list (whole malware sites only) |
+| **[C2IntelFeeds](https://github.com/drb-ra/C2IntelFeeds)** | Possible control servers, last 30 days | None (CC BY-NC-SA 4.0, non-commercial) |
+| **[ViriBack](https://tracker.viriback.com/)** | Malware control panels, last 90 days | None |
+| **[Botvrij.eu](https://www.botvrij.eu/)** | File hashes from published reports | None (not for resale) |
 | **NetAPI Nightwatch** | Honeypot attacker IPs seen by 3+ sensors, last 48h ([CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), [netapi.com](https://netapi.com/compromised-ips/)) | ❌ |
 | **Blocklist.de** | Brute-force attackers | ❌ |
 | **PhishTank** | Active phishing URLs | ⚠️ now requires registration (feed gated) |
@@ -281,7 +286,7 @@ A full-featured intelligence panel built into the dashboard with **20 specialize
 | **GITHUB RECON** | GitHub user/org profiling | GitHub API |
 | **IP SWEEP** | CIDR subnet sweep (Shodan InternetDB batch) | Shodan InternetDB |
 | **ISMALICIOUS** | Unified threat intel + WHOIS + geo + OTX + passive DNS | ismalicious.com (`ISMALICIOUS_KEY` + `ISMALICIOUS_SECRET`) |
-| **URLHAUS** | Malware URL/payload/hash lookup | abuse.ch URLhaus (`URLHAUS_KEY`) |
+| **URLHAUS** | Malware URL/payload/hash lookup | abuse.ch URLhaus (`URLHAUS_KEY`); hosts and URLs also work without a key |
 | **DNS THREAT** | Spamhaus + multi-DNSBL check | Spamhaus DROP/DNSBL |
 
 Results are enriched with automatic **IP geolocation** and **OFAC/SDN sanctions cross-checking** where applicable. The **IP Sweep** tool can visualize discovered devices on the map.
@@ -602,7 +607,7 @@ Every data domain gets its own isolated route under `src/app/api/`:
 | `/api/ransomware` | ransomware.live feed | Keyless |
 | `/api/cyber-intel` | NVD CVEs + Spamhaus DROP + Tor + MITRE | Keyless |
 | `/api/cyber-threats` | CISA KEV + threat stats | Keyless |
-| `/api/malware` | abuse.ch Feodo Tracker + ThreatFox + MalwareBazaar + NetAPI Nightwatch | Keyless (ThreatFox / MalwareBazaar need the free abuse.ch key, `URLHAUS_KEY`) |
+| `/api/malware` | abuse.ch Feodo Tracker + ThreatFox + MalwareBazaar + NetAPI Nightwatch + C2IntelFeeds + ViriBack + Botvrij.eu | Keyless (ThreatFox / MalwareBazaar need the free abuse.ch key, `URLHAUS_KEY`) |
 | `/api/country-risk` | Country risk assessment | Multiple sources |
 | `/api/geo` | Server-side IP geolocation | ipapi.co + ip-api.com |
 | `/api/markets` | Yahoo Finance → Google Finance → static | Keyless |
@@ -782,7 +787,7 @@ OSIRIS is built on the open-source [OSIRIS project by simplifaisoul](https://git
 - **CelesTrak** — Satellite tracking and orbital data
 - **TeleGeography** — Submarine cable mapping
 - **Georgia Tech IODA** — Internet outage detection
-- **abuse.ch, Spamhaus, Tor Project** — Cyber threat intelligence
+- **abuse.ch, Spamhaus, Tor Project, C2IntelFeeds (drb-ra), ViriBack, Botvrij.eu, malware-filter** — Cyber threat intelligence
 - **RIPEstat & Cert Spotter** — BGP/ASN routing data and Certificate Transparency
 - **Google (Gemini 2.5 Flash + Search grounding)** — AI intelligence analyst
 - **Shodan** — Internet device search (InternetDB)
