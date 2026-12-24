@@ -504,7 +504,7 @@ The datasets are not part of this repo and don't update by themselves. They live
 |------|-------------------------|---------------|
 | ICS advisories | `ics-advisory-project/ICS-CERT_ADV/CISA_ICS_ADV_Master.csv` | `git pull` in a clone of [ICS-Advisory-Project](https://github.com/icsadvprj/ICS-Advisory-Project) |
 | EuRepoC incidents | `eurepoc/eurepoc_latest.csv` | press **Download filtered data** on [EuRepoC's table](https://eurepoc.eu/table-view/) and save it as CSV with the columns below |
-| EuRepoC, older release | `eurepoc/eurepoc_global_dataset_1.3.csv` | [dataset 1.3 on Zenodo](https://zenodo.org/records/14965395), used when there is no `eurepoc_latest.csv` |
+| EuRepoC, older release | `eurepoc/eurepoc_global_dataset_1.3.csv` | `eurepoc_global_dataset_1_3.csv` from [Zenodo](https://zenodo.org/records/14965395), renamed; used when there is no `eurepoc_latest.csv` |
 | OT/ICS attack history | `otcad/cyberattacks.json` | `git pull` in a clone of [OTCAD](https://github.com/bvcyber/OTCAD) |
 | THOTH news | none | collected by THOTH; the panels say so when it isn't reachable |
 
