@@ -2,6 +2,8 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest';
 import { stubFetch, get, json, fail, passThroughCache } from '@/test/http';
 
 vi.mock('@/lib/feeds/serve', () => passThroughCache());
+// Never the real cache: a local Redis or Postgres would keep the stub's hosts.
+vi.mock('@/lib/cacheFirst', () => ({ cacheFirst: async (_k: string, _t: number, load: () => Promise<unknown>) => ({ data: await load() }) }));
 vi.mock('@/lib/sanctions', () => ({
   matchExact: vi.fn(async (v: string) => (v === 'Sanctioned Hosting LLC' ? [{ id: 'ofac-7', name: v }] : [])),
 }));
@@ -141,10 +143,21 @@ describe('osint/urlhaus', () => {
     return (await import('./urlhaus/route')).GET;
   }
 
-  it('answers with usage when no target is given, and 503 needs_key without a key', async () => {
+  it('without a key, checks hosts and URLs against the public list and never calls a miss clean', async () => {
+    stubFetch(() => new Response('# Title\nbad.example\n1.2.3.4\n'));
+    const GET = await load('');
+    expect(await (await GET(get('http://x/api/osint/urlhaus?host=www.bad.example'))).json()).toMatchObject({ malicious: true, host: 'bad.example' });
+    expect(await (await GET(get('http://x/api/osint/urlhaus?url=http://1.2.3.4:81/x.sh'))).json()).toMatchObject({ type: 'url', found: true });
+    const miss = await (await GET(get('http://x/api/osint/urlhaus?host=ok.example'))).json();
+    expect(miss.found).toBe(false);
+    expect(miss).not.toHaveProperty('malicious');
+    expect((await GET(get('http://x/api/osint/urlhaus?url=nonsense'))).status).toBe(400);
+  });
+
+  it('answers with usage when no target is given, and 503 needs_key for a hash without a key', async () => {
     const GET = await load('');
     expect(await (await GET(get('http://x/api/osint/urlhaus'))).json()).toMatchObject({ status: 'available' });
-    const res = await GET(get('http://x/api/osint/urlhaus?host=example.com'));
+    const res = await GET(get('http://x/api/osint/urlhaus?hash=' + 'a'.repeat(64)));
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ needs_key: true });
   });

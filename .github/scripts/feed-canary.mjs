@@ -16,6 +16,13 @@
 const UA = { 'User-Agent': 'OSIRIS feed-canary' };
 const abuseKey = (specific) => process.env[specific] || process.env.URLHAUS_KEY;
 
+/** Count the lines that look as expected, and fail when there are too few. */
+function rows(text, pattern, min) {
+  const n = text.split('\n').filter((l) => pattern.test(l.trim())).length;
+  if (n < min) throw new Error(`only ${n} readable rows (expected at least ${min})`);
+  return `${n} rows`;
+}
+
 const checks = [
   {
     name: 'abuse.ch Feodo Tracker',
@@ -35,6 +42,26 @@ const checks = [
       if (lines.length - 1 < 100) throw new Error(`only ${lines.length - 1} rows (expected at least 100)`);
       return `${lines.length - 1} rows`;
     },
+  },
+  {
+    name: 'C2IntelFeeds',
+    url: 'https://raw.githubusercontent.com/drb-ra/C2IntelFeeds/master/feeds/IPPortC2s-30day.csv',
+    async check(res) { return rows(await res.text(), /^[\d.]+,\d+,/, 20); },
+  },
+  {
+    name: 'ViriBack',
+    url: 'https://tracker.viriback.com/dump.php',
+    async check(res) { return rows(await res.text(), /,[\d.]+,\d{2}-\d{2}-\d{4}$/, 1000); },
+  },
+  {
+    name: 'Botvrij.eu hashes',
+    url: 'https://www.botvrij.eu/data/ioclist.sha256',
+    async check(res) { return rows(await res.text(), /^[a-f0-9]{64}\s+# sha256 - /, 1); },
+  },
+  {
+    name: 'urlhaus-filter',
+    url: 'https://malware-filter.gitlab.io/malware-filter/urlhaus-filter-domains-online.txt',
+    async check(res) { return rows(await res.text(), /^[a-z0-9][a-z0-9.-]*\.[a-z0-9-]+$/, 100); },
   },
   {
     name: 'abuse.ch ThreatFox',
