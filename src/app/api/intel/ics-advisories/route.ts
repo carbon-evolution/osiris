@@ -41,7 +41,8 @@ export async function GET(req: Request) {
       .filter((a) => a.id)
       .filter((a) => (yearFilter ? String(a.year) === yearFilter : true))
       .filter((a) => (sectorFilter ? a.sector.toLowerCase().includes(sectorFilter) : true))
-      .sort((a, b) => (b.released > a.released ? 1 : -1))
+      // Dates are M/D/YYYY, so compare them as dates, not as text.
+      .sort((a, b) => (Date.parse(b.released) || 0) - (Date.parse(a.released) || 0))
       .slice(0, limit);
 
     const bySeverity: Record<string, number> = {};

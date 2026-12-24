@@ -1,17 +1,18 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Factory, ShieldAlert, Radar, ExternalLink } from 'lucide-react';
+import { Factory, Newspaper, ShieldAlert, Radar, ExternalLink } from 'lucide-react';
+import ThothNews from '@/components/ThothNews';
 import { fetchScanner, fetchWithSavedToken } from '@/lib/scanner-token';
 
 /* ═══════════════════════════════════════════════════════════════
    OSIRIS — Local Intel Panel
-   Surfaces the local Opencode datasets that don't fit the map:
+   Cyber news from THOTH, and the local Opencode datasets that don't fit the map:
    OTCAD (OT/ICS attack history), ICS-CERT advisories, and
    sec-tools recon outputs. All served from /api/intel/* (local files).
    ═══════════════════════════════════════════════════════════════ */
 
-type Tab = 'otcad' | 'ics' | 'recon';
+type Tab = 'news' | 'otcad' | 'ics' | 'recon';
 
 const SEV_COLOR: Record<string, string> = {
   Critical: '#FF1744', High: '#FF9100', Medium: '#FFD740', Low: '#00E676',
@@ -22,7 +23,7 @@ interface IcsItem { id: string; advisory: string; title: string; vendor: string;
 interface ReconTarget { target: string; subdomains_found?: number; alive_count?: number; elapsed_seconds?: number; }
 
 export default function LocalIntelPanel() {
-  const [tab, setTab] = useState<Tab>('otcad');
+  const [tab, setTab] = useState<Tab>('news');
   const [otcad, setOtcad] = useState<{ items: OtcadItem[]; stats?: Record<string, unknown> } | null>(null);
   const [ics, setIcs] = useState<{ items: IcsItem[]; stats?: Record<string, unknown> } | null>(null);
   const [recon, setRecon] = useState<{ targets?: ReconTarget[]; count?: number; error?: string; detail?: string; auth?: 'token' } | null>(null);
@@ -52,6 +53,7 @@ export default function LocalIntelPanel() {
   };
 
   const tabs: Array<{ id: Tab; label: string; icon: typeof Factory; count?: number }> = [
+    { id: 'news', label: 'NEWS', icon: Newspaper },
     { id: 'otcad', label: 'OT ATTACKS', icon: Factory, count: otcad?.items?.length },
     { id: 'ics', label: 'ICS ADV', icon: ShieldAlert, count: ics?.items?.length },
     { id: 'recon', label: 'RECON', icon: Radar, count: recon?.targets?.length },
@@ -63,7 +65,7 @@ export default function LocalIntelPanel() {
       {/* Header */}
       <div className="px-3 py-2 border-b border-black/10 flex items-center justify-between">
         <div className="text-[11px] font-bold tracking-[0.15em] text-[#C2185B]">[ LOCAL INTEL ]</div>
-        <div className="text-[8px] text-[var(--text-muted)]">opencode · local files</div>
+        <div className="text-[8px] text-[var(--text-muted)]">THOTH · local files</div>
       </div>
 
       {/* Tabs */}
@@ -79,7 +81,8 @@ export default function LocalIntelPanel() {
 
       {/* Body */}
       <div className="max-h-[420px] overflow-y-auto p-2 text-[10px]">
-        {loading && <div className="text-center text-[var(--text-muted)] py-6">Loading…</div>}
+        {tab === 'news' && <ThothNews />}
+        {loading && tab !== 'news' && <div className="text-center text-[var(--text-muted)] py-6">Loading…</div>}
 
         {!loading && tab === 'otcad' && (otcad?.items ?? []).map(it => (
           <div key={it.id} className="mb-1.5 p-2 rounded bg-black/[0.03] border border-black/5">
@@ -102,7 +105,7 @@ export default function LocalIntelPanel() {
         {!loading && tab === 'ics' && (ics?.items ?? []).map(it => (
           <div key={it.id} className="mb-1.5 p-2 rounded bg-black/[0.03] border border-black/5">
             <div className="flex justify-between items-start gap-2">
-              <span className="font-bold text-[var(--text-primary)]">{it.vendor} {it.product}</span>
+              <span className="font-bold text-[var(--text-primary)]">{it.product.toLowerCase().startsWith(it.vendor.toLowerCase()) ? it.product : `${it.vendor} ${it.product}`}</span>
               {it.cvss != null && (
                 <span className="shrink-0 px-1 rounded text-[8px] font-bold text-white"
                   style={{ background: SEV_COLOR[it.severity] || '#888' }}>{it.cvss}</span>
@@ -148,5 +151,5 @@ export default function LocalIntelPanel() {
 }
 
 function Empty() {
-  return <div className="text-center text-[var(--text-muted)] py-6 text-[9px]">No local data — check OPENCODE_ROOT / run the collectors.</div>;
+  return <div className="text-center text-[var(--text-muted)] py-6 text-[9px]">No local data. In Docker, set OSIRIS_THREAT_INTEL_DIR; otherwise check OPENCODE_ROOT.</div>;
 }
