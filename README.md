@@ -508,7 +508,7 @@ The datasets are not part of this repo and don't update by themselves. They live
 | OT/ICS attack history | `otcad/cyberattacks.json` | `git pull` in a clone of [OTCAD](https://github.com/bvcyber/OTCAD) |
 | THOTH news | none | collected by THOTH; the panels say so when it isn't reachable |
 
-`eurepoc_latest.csv` uses the column names of dataset 1.3: `incident_id`, `name`, `description`, `start_date` (YYYY-MM-DD), `incident_type`, `receiver_name`, `receiver_country`, `receiver_country_alpha_2_code`, `receiver_category`, `initiator_country`, `initiator_category`, `sources_url`. In the download, `ID` is `incident_id`, and there is no country code: add it, because incidents without one are listed but not placed on the map. Incidents in several countries are only listed too.
+`eurepoc_latest.csv` needs these columns: `incident_id`, `name`, `description`, `start_date` (YYYY-MM-DD), `incident_type`, `receiver_name`, `receiver_country`, `receiver_country_alpha_2_code`, `receiver_category`, `initiator_country`, `initiator_category`, `sources_url`. All but `sources_url` are named as in dataset 1.3. In the download, `ID` is `incident_id`, and there is no country code: add it, because incidents without one are listed but not placed on the map. Incidents in several countries are only listed too.
 
 EuRepoC allows downloads for personal, scientific and non-commercial use; other use needs the [consent of Heidelberg University](https://eurepoc.eu/legal-notice/). Don't commit or republish its data.
 
