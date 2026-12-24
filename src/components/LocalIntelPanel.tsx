@@ -1,7 +1,8 @@
 'use client';
 
 import { useState, useEffect } from 'react';
-import { Factory, Newspaper, ShieldAlert, Radar, ExternalLink } from 'lucide-react';
+import { Factory, Globe2, Newspaper, ShieldAlert, Radar, ExternalLink } from 'lucide-react';
+import EurepocPanel from '@/components/EurepocPanel';
 import ThothNews from '@/components/ThothNews';
 import { fetchScanner, fetchWithSavedToken } from '@/lib/scanner-token';
 
@@ -12,7 +13,7 @@ import { fetchScanner, fetchWithSavedToken } from '@/lib/scanner-token';
    sec-tools recon outputs. All served from /api/intel/* (local files).
    ═══════════════════════════════════════════════════════════════ */
 
-type Tab = 'news' | 'otcad' | 'ics' | 'recon';
+type Tab = 'news' | 'eurepoc' | 'otcad' | 'ics' | 'recon';
 
 const SEV_COLOR: Record<string, string> = {
   Critical: '#FF1744', High: '#FF9100', Medium: '#FFD740', Low: '#00E676',
@@ -54,6 +55,7 @@ export default function LocalIntelPanel() {
 
   const tabs: Array<{ id: Tab; label: string; icon: typeof Factory; count?: number }> = [
     { id: 'news', label: 'NEWS', icon: Newspaper },
+    { id: 'eurepoc', label: 'EUREPOC', icon: Globe2 },
     { id: 'otcad', label: 'OT ATTACKS', icon: Factory, count: otcad?.items?.length },
     { id: 'ics', label: 'ICS ADV', icon: ShieldAlert, count: ics?.items?.length },
     { id: 'recon', label: 'RECON', icon: Radar, count: recon?.targets?.length },
@@ -65,16 +67,16 @@ export default function LocalIntelPanel() {
       {/* Header */}
       <div className="px-3 py-2 border-b border-black/10 flex items-center justify-between">
         <div className="text-[11px] font-bold tracking-[0.15em] text-[#C2185B]">[ LOCAL INTEL ]</div>
-        <div className="text-[8px] text-[var(--text-muted)]">THOTH · local files</div>
+        <div className="text-[8px] text-[var(--text-muted)]">THOTH · EuRepoC · local files</div>
       </div>
 
       {/* Tabs */}
       <div className="flex border-b border-black/10">
         {tabs.map(t => (
           <button key={t.id} onClick={() => setTab(t.id)}
-            className={`flex-1 px-2 py-1.5 text-[9px] font-bold tracking-wider flex items-center justify-center gap-1 transition-colors ${tab === t.id ? 'bg-[#C2185B]/10 text-[#C2185B]' : 'text-[var(--text-muted)] hover:bg-black/5'}`}>
-            <t.icon className="w-3 h-3" />{t.label}
-            {t.count != null && <span className="opacity-60">{t.count}</span>}
+            className={`flex-1 px-1 py-1.5 text-[8px] font-bold tracking-wide flex flex-col items-center justify-center gap-0.5 transition-colors ${tab === t.id ? 'bg-[#C2185B]/10 text-[#C2185B]' : 'text-[var(--text-muted)] hover:bg-black/5'}`}>
+            <t.icon className="w-3 h-3" />
+            <span>{t.label}{t.count != null && <span className="opacity-60"> {t.count}</span>}</span>
           </button>
         ))}
       </div>
@@ -82,7 +84,8 @@ export default function LocalIntelPanel() {
       {/* Body */}
       <div className="max-h-[420px] overflow-y-auto p-2 text-[10px]">
         {tab === 'news' && <ThothNews />}
-        {loading && tab !== 'news' && <div className="text-center text-[var(--text-muted)] py-6">Loading…</div>}
+        {tab === 'eurepoc' && <EurepocPanel />}
+        {loading && tab !== 'news' && tab !== 'eurepoc' && <div className="text-center text-[var(--text-muted)] py-6">Loading…</div>}
 
         {!loading && tab === 'otcad' && (otcad?.items ?? []).map(it => (
           <div key={it.id} className="mb-1.5 p-2 rounded bg-black/[0.03] border border-black/5">

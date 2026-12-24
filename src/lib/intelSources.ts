@@ -17,6 +17,8 @@ export function opencodeRoot(): string {
 
 export const INTEL_PATHS = {
   eurepocCsv: () => path.join(opencodeRoot(), 'threat-intel/eurepoc/eurepoc_global_dataset_1.3.csv'),
+  /** Newer export from eurepoc.eu/table-view, in the same columns; used instead of 1.3 when present. */
+  eurepocLatest: () => path.join(opencodeRoot(), 'threat-intel/eurepoc/eurepoc_latest.csv'),
   otcadJson: () => path.join(opencodeRoot(), 'threat-intel/otcad/cyberattacks.json'),
   icsAdvMaster: () => path.join(opencodeRoot(), 'threat-intel/ics-advisory-project/ICS-CERT_ADV/CISA_ICS_ADV_Master.csv'),
   reconDir: () => path.join(opencodeRoot(), 'sec-tools/output/recon'),
