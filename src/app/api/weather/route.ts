@@ -1,6 +1,7 @@
 import { withCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { stealthFetch } from '@/lib/stealthFetch';
+import { createLastGood } from './lastGood';
 
 /**
  * OSIRIS — Severe Weather & Anomalies API
@@ -97,33 +98,38 @@ type GdacsFeature = {
   geometry?: { coordinates?: number[] };
 };
 
+/** Body included. The NWS alerts file alone is about 2 MB and could pass 10 s. */
+const TIMEOUT_MS = 25000;
+const PROVIDERS = ['NASA EONET', 'NOAA/NWS', 'GDACS'] as const;
+const fillFromLastGood = createLastGood<WeatherEvent['provider'], WeatherEvent>(PROVIDERS);
+
 async function _GET() {
   try {
     const [eonetRes, nwsRes, gdacsRes] = await Promise.allSettled([
       stealthFetch('https://eonet.gsfc.nasa.gov/api/v3/events?status=open&limit=100', {
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       }),
       fetch('https://api.weather.gov/alerts/active?status=actual&message_type=alert', {
         headers: {
           Accept: 'application/geo+json',
           'User-Agent': 'OSIRIS Severe Weather Layer',
         },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       }),
       // GDACS — global disaster alerts (cyclones, floods, droughts, volcanoes).
       fetch('https://www.gdacs.org/gdacsapi/api/events/geteventlist/EVENTS4APP', {
         headers: { 'User-Agent': 'OSIRIS Severe Weather Layer' },
-        signal: AbortSignal.timeout(10000),
+        signal: AbortSignal.timeout(TIMEOUT_MS),
       }),
     ]);
 
     const events: WeatherEvent[] = [];
-    let providerSucceeded = false;
+    const ok = new Set<WeatherEvent['provider']>();
 
     if (eonetRes.status === 'fulfilled' && eonetRes.value.ok) {
       try {
         const data = (await eonetRes.value.json()) as EonetResponse;
-        providerSucceeded = true;
+        ok.add('NASA EONET');
 
         for (const event of data.events || []) {
           const geom = event.geometry && event.geometry.length > 0 ? event.geometry[event.geometry.length - 1] : null;
@@ -178,7 +184,7 @@ async function _GET() {
     if (nwsRes.status === 'fulfilled' && nwsRes.value.ok) {
       try {
         const data = (await nwsRes.value.json()) as NwsResponse;
-        providerSucceeded = true;
+        ok.add('NOAA/NWS');
 
         for (const feature of data.features || []) {
           const props = feature.properties || {};
@@ -209,7 +215,7 @@ async function _GET() {
     if (gdacsRes.status === 'fulfilled' && gdacsRes.value.ok) {
       try {
         const data = (await gdacsRes.value.json()) as { features?: GdacsFeature[] };
-        providerSucceeded = true;
+        ok.add('GDACS');
 
         // Hazard types already covered by dedicated layers are skipped.
         const skip = new Set(['EQ', 'WF']);
@@ -252,13 +258,17 @@ async function _GET() {
       }
     }
 
-    if (!providerSucceeded) {
+    if (ok.size === 0) {
       return NextResponse.json({ events: [], error: 'Failed to fetch weather data' }, { status: 500 });
     }
 
+    const filled = fillFromLastGood(events, ok);
+    if (filled.failed.length) console.warn('[OSIRIS] weather: no fresh data from', filled.failed.join(', '));
+
     return NextResponse.json({
-      events,
-      total: events.length,
+      events: filled.events,
+      total: filled.events.length,
+      failedSources: filled.failed,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {

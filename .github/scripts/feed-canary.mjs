@@ -40,7 +40,7 @@ const checks = [
     name: 'abuse.ch ThreatFox',
     url: 'https://threatfox-api.abuse.ch/api/v1/',
     key: 'THREATFOX_AUTH_KEY',
-    init: (key) => ({ method: 'POST', headers: { 'Auth-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'get_recent_iocs', limit: 10 }) }),
+    init: (key) => ({ method: 'POST', headers: { 'Auth-Key': key, 'Content-Type': 'application/json' }, body: JSON.stringify({ query: 'get_iocs', days: 1 }) }),
     async check(res) {
       const data = await res.json();
       if (data.query_status !== 'ok') throw new Error('query_status is not ok');
