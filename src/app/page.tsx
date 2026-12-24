@@ -270,6 +270,7 @@ export default function Dashboard() {
     earthquakes: true,
     fires: false,
     weather: false,
+    air_quality: false,
     radiation: false,
     infrastructure: false,
     global_incidents: true,
@@ -583,6 +584,11 @@ export default function Dashboard() {
       fetchEndpoint('/api/weather', d => ({ weather_events: d.events }));
       layerFetchedRef.current.add('weather');
     }
+    // Air quality (modelled PM2.5 per city)
+    if (activeLayers.air_quality && !layerFetchedRef.current.has('air_quality')) {
+      fetchEndpoint('/api/air-quality', d => ({ air_quality: d.stations }));
+      layerFetchedRef.current.add('air_quality');
+    }
     // Temperature (Sea/Land) layers self-load their PNG fields via maplibre image
     // sources in OsirisMap — no data fetch needed here.
     // NDBC buoy temperatures (in-situ station markers)
@@ -709,6 +715,9 @@ export default function Dashboard() {
     }
     if (activeLayers.ransomware) {
       intervals.push(setInterval(() => fetchEndpoint('/api/ransomware', d => ({ ransomware: d.features })), 300000)); // 5m
+    }
+    if (activeLayers.air_quality) {
+      intervals.push(setInterval(() => fetchEndpoint('/api/air-quality', d => ({ air_quality: d.stations })), 900000)); // 15m; served from cache
     }
     if (activeLayers.gps_jamming) {
       intervals.push(setInterval(() => fetchEndpoint('/api/gps-jamming', d => ({ gps_jamming: d.features })), 600000)); // 10m — daily data
