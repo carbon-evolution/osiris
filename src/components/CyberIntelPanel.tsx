@@ -7,9 +7,10 @@ import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown, ChevronUp, Shield, ShieldAlert, ShieldOff, Globe,
   Eye, BookMarked, 
-  Maximize2, Minimize2, Bug, Siren, type LucideIcon
+  Maximize2, Minimize2, Bug, FileWarning, Siren, type LucideIcon
 } from 'lucide-react';
 import type { ReconFinding } from '@/components/OsintPanel';
+import MalwareSamples from '@/components/MalwareSamples';
 
 /* ═══════════════════════════════════════════════════════════════
    OSIRIS — Cyber Threat Intelligence Panel
@@ -40,7 +41,7 @@ interface CyberIntelPanelProps {
   onLocate?: (lat: number, lng: number) => void;
 }
 
-type IntelTab = 'cves' | 'kev' | 'network' | 'mitre';
+type IntelTab = 'cves' | 'kev' | 'network' | 'mitre' | 'samples';
 
 const SEVERITY_COLORS: Record<string, string> = {
   CRITICAL: '#FF1744',
@@ -122,6 +123,7 @@ export default function CyberIntelPanel({ reconFindings = [], onLocate }: CyberI
     { key: 'cves', label: 'CVEs', icon: Bug, count: totalCves },
     { key: 'network', label: 'NETWORK', icon: Globe, count: spamhaus.length + torNodes.length },
     { key: 'mitre', label: 'MITRE', icon: BookMarked, count: mitreGroups.length },
+    { key: 'samples', label: 'SAMPLES', icon: FileWarning, count: 0 }, // loads when opened, so no count
   ];
 
   const content = (
@@ -183,7 +185,7 @@ export default function CyberIntelPanel({ reconFindings = [], onLocate }: CyberI
       </span>
 
       {/* Tab Bar */}
-      <div className="flex gap-1 mb-2">
+      <div className="flex flex-wrap gap-1 mb-2">
         {TABS.map(tab => {
           const Icon = tab.icon;
           const isActive = activeTab === tab.key;
@@ -246,7 +248,7 @@ export default function CyberIntelPanel({ reconFindings = [], onLocate }: CyberI
                   </div>
                 </div>
               )}
-              {loading ? (
+              {activeTab === 'samples' ? <MalwareSamples /> : loading ? (
                 <div className="px-4 py-8 text-center">
                   <div className="w-4 h-4 border-2 border-[#C026D3] border-t-transparent rounded-full animate-spin mx-auto mb-2" />
                   <span className="text-[9px] font-mono text-[var(--text-muted)] tracking-widest">LOADING THREAT INTEL...</span>
