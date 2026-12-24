@@ -113,6 +113,8 @@ Intel panel. Results render on a self-contained dark card, readable in both them
 
 ## 🆕 Recent Updates
 
+**OT/ICS news and alerts from THOTH (December 2026):** the Local Intel panel has a **News** tab by topic, Live Alerts has a **Cyber** filter, and the local OT datasets now load in Docker ([#161](https://github.com/carbon-evolution/osiris/issues/161)).
+
 **Malware feeds without a key (December 2026):** C2IntelFeeds and ViriBack control servers on the malware map, malware samples from MalwareBazaar and Botvrij.eu in the Cyber Intel panel's **Samples** tab ([#159](https://github.com/carbon-evolution/osiris/issues/159)), and a URLhaus host and URL lookup that works without a key ([#157](https://github.com/carbon-evolution/osiris/issues/157)).
 
 **Climate history, air quality and Taiwan data (December 2026):**
@@ -483,6 +485,7 @@ Surfaces local OSINT/CTI datasets (configurable via `OPENCODE_ROOT`) directly in
 | Route | Source | Surface |
 |-------|--------|---------|
 | `/api/intel/eurepoc` | EuRepoC global cyber-incident dataset | map layer (country-centroid points) |
+| `/api/thoth` | cyber news by topic from a local [THOTH](https://github.com/carbon-evolution/THOTH) stack | Local Intel panel (News), Live Alerts (Cyber) |
 | `/api/intel/otcad` | OT/ICS historical attack catalogue | Local Intel panel |
 | `/api/intel/ics-advisories` | CISA ICS-CERT advisories | Local Intel panel |
 | `/api/intel/recon` 🔑 | local recon tool outputs | Local Intel panel |
@@ -501,6 +504,8 @@ Surfaces local OSINT/CTI datasets (configurable via `OPENCODE_ROOT`) directly in
 | `LOCAL_FIRST` | `true` (default) = local-first serving; `false` = always live |
 | `PG_*`, `REDIS_URL`, `OPENSEARCH_URL`, `NEO4J_*` | datastore connection (defaults match the compose file) |
 | `OPENCODE_ROOT` | base path for `/api/intel/*` local datasets |
+| `OSIRIS_THREAT_INTEL_DIR` | in Docker: the `threat-intel` folder to mount read-only for those datasets |
+| `THOTH_URL` | address of THOTH (default `http://localhost:8787`) |
 | `URLHAUS_KEY` | enables every abuse.ch collector (`THREATFOX_AUTH_KEY`, `URLHAUS_AUTH_KEY`, `MALWAREBAZAAR_AUTH_KEY` override it per service) |
 | `DEFECTDOJO_TOKEN` | enable DefectDojo findings |
 

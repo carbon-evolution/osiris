@@ -6,8 +6,9 @@ import { createPortal } from 'react-dom';
 import { motion, AnimatePresence } from 'framer-motion';
 import {
   ChevronDown, ChevronUp, MapPin, AlertTriangle,
-  Newspaper, Clock, Radio, Maximize2, Minimize2
+  Newspaper, Clock, Radio, ShieldAlert, Maximize2, Minimize2
 } from 'lucide-react';
+import { useThoth } from '@/lib/useThoth';
 import type { NewsItem } from '@/lib/ai-engine';
 import type { EarthquakesPayload } from '@/lib/feeds/earthquakes';
 
@@ -21,7 +22,7 @@ interface LiveAlertsProps {
 }
 
 interface Alert {
-  type: 'news' | 'quake' | 'feed';
+  type: 'news' | 'quake' | 'feed' | 'cyber';
   title: string;
   description?: string;
   source: string;
@@ -45,7 +46,8 @@ const RISK_COLORS: Record<string, string> = {
 export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsProps) {
   const [expanded, setExpanded] = useState(true);
   const [maximized, setMaximized] = useState(false);
-  const [filter, setFilter] = useState<'all' | 'news' | 'quakes' | 'feeds'>('all');
+  const [filter, setFilter] = useState<'all' | 'news' | 'cyber' | 'quakes' | 'feeds'>('all');
+  const { news: cyber, failed: cyberFailed } = useThoth('topic=all&alerts=1&lang=en');
 
   // Built-in live feeds — verified video IDs (synced with /api/live-news)
   const BUILTIN_FEEDS = [
@@ -95,6 +97,11 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
     });
   }
 
+  // Critical and high cyber news from THOTH. No position: its country is the outlet's, not the incident's.
+  cyber?.items.forEach((a) => {
+    alerts.push({ type: 'cyber', title: a.title, source: a.source, time: a.published, severity: a.severity.toUpperCase(), url: a.url });
+  });
+
   // Earthquakes
   if (data.earthquakes) {
     data.earthquakes.slice(0, 5).forEach((eq) => {
@@ -118,6 +125,7 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
 
   const filtered = filter === 'all' ? alerts.filter(a => a.type !== 'feed') :
     filter === 'news' ? alerts.filter(a => a.type === 'news') :
+    filter === 'cyber' ? alerts.filter(a => a.type === 'cyber') :
     filter === 'quakes' ? alerts.filter(a => a.type === 'quake') :
     alerts.filter(a => a.type === 'feed');
 
@@ -125,6 +133,7 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
     switch (type) {
       case 'news': return Newspaper;
       case 'quake': return AlertTriangle;
+      case 'cyber': return ShieldAlert;
       case 'feed': return Radio;
       default: return Newspaper;
     }
@@ -138,7 +147,7 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
       initial={{ opacity: 0, x: 20 }}
       animate={{ opacity: 1, x: 0 }}
       transition={{ delay: 0.5, duration: 0.6 }}
-      className={`glass-panel flex flex-col overflow-hidden pointer-events-auto transition-all duration-300 ${maximized ? 'fixed inset-4 z-[9999] bg-[#0a0a09]/95 backdrop-blur-3xl' : 'shrink-0 h-[500px] max-h-[80vh] resize-y'}`}
+      className={`glass-panel flex flex-col overflow-hidden pointer-events-auto transition-all duration-300 ${maximized ? 'fixed inset-4 z-[9999]' : 'shrink-0 h-[500px] max-h-[80vh] resize-y'}`}
     >
       {/* Header - Fixed Height, Never Shrinks */}
       <div
@@ -150,7 +159,7 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
         <div className="flex items-center gap-2">
           <Radio className="w-3.5 h-3.5 text-[#FF4081]" />
           <span className="hud-text text-[10px] text-[var(--text-primary)]">LIVE ALERTS</span>
-          <span className="gotham-tag gotham-tag--high" style={{ fontSize: '7px', padding: '1px 5px' }}>{alerts.filter(a => a.type === 'news' || a.type === 'quake').length}</span>
+          <span className="gotham-tag gotham-tag--high" style={{ fontSize: '7px', padding: '1px 5px' }}>{alerts.filter(a => a.type !== 'feed').length}</span>
           <span className="gotham-tag gotham-tag--info" style={{ fontSize: '7px', padding: '1px 4px' }}>{BUILTIN_FEEDS.length} FEEDS</span>
         </div>
         <div className="flex items-center gap-2">
@@ -169,15 +178,15 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
             animate={{ height: 'auto', opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.2 }}
-            className={`flex flex-col flex-1 min-h-0 ${maximized ? 'bg-[#0a0a09]' : 'bg-transparent'}`}
+            className={`flex flex-col flex-1 min-h-0 bg-transparent`}
           >
             {/* Filters - Fixed Height, Never Shrinks */}
-            <div className={`flex-shrink-0 flex gap-1 ${maximized ? 'px-6 py-4 border-b border-[#2A2A28] bg-[#111111]' : 'px-3 py-2 border-b border-[rgba(255,255,255,0.05)]'}`}>
-              {(['all', 'news', 'quakes', 'feeds'] as const).map(f => (
+            <div className={`flex-shrink-0 flex gap-1 ${maximized ? 'px-6 py-4 border-b border-[var(--border-secondary)]' : 'px-3 py-2 border-b border-[rgba(255,255,255,0.05)]'}`}>
+              {(['all', 'news', 'cyber', 'quakes', 'feeds'] as const).map(f => (
                 <button
                   key={f}
                   onClick={() => setFilter(f)}
-                  className={`px-3 py-1.5 rounded text-[10px] font-mono tracking-wider transition-all ${filter === f ? 'bg-[var(--cyan-primary)]/20 text-[var(--cyan-primary)] border border-[var(--cyan-primary)]/50' : 'text-[#8A8880] border border-transparent hover:text-[#E8EAED] hover:bg-[#2A2A28]'}`}
+                  className={`px-3 py-1.5 rounded text-[10px] font-mono tracking-wider transition-all ${filter === f ? 'bg-[var(--cyan-primary)]/20 text-[var(--cyan-primary)] border border-[var(--cyan-primary)]/50' : 'text-[var(--text-secondary)] border border-transparent hover:text-[var(--text-primary)] hover:bg-[var(--hover-accent)]'}`}
                 >
                   {f.toUpperCase()}
                 </button>
@@ -201,7 +210,7 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
                         onWatchFeed(alert.feedUrl, alert.title);
                       }
                     }}
-                    className="w-full text-left p-2.5 rounded-lg bg-[#111111]/60 border border-[#2A2A28] hover:bg-[#1A1A1A] transition-all hover:border-[#3A3A38] group cursor-pointer"
+                    className="w-full text-left p-2.5 rounded-lg bg-black/[0.03] border border-[var(--border-secondary)] hover:bg-[var(--hover-accent)] transition-all group cursor-pointer"
                   >
                     <div className="flex items-start gap-2.5">
                       {/* Severity indicator */}
@@ -212,17 +221,17 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
                       <div className="flex-1 min-w-0">
                         <div className="flex items-start gap-1.5 mb-2">
                           <Icon className="w-3.5 h-3.5 flex-shrink-0 mt-[2px]" style={{ color: sevColor }} />
-                          <span className={`text-[10px] font-mono text-[#E8EAED] leading-relaxed ${alert.type === 'news' ? 'line-clamp-3' : 'truncate'}`}>
+                          <span className={`text-[10px] font-mono text-[var(--text-primary)] leading-relaxed ${alert.type === 'news' || alert.type === 'cyber' ? 'line-clamp-3' : 'truncate'}`}>
                             {(alert.description || alert.title || '').replace(/&#39;/g, "'").replace(/&quot;/g, '"').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&')}
                           </span>
                         </div>
-                        <div className="flex items-center justify-between border-t border-[#2A2A28]/50 pt-1.5 mt-1.5">
+                        <div className="flex items-center justify-between gap-2 border-t border-[var(--border-secondary)] pt-1.5 mt-1.5">
                           <div className="flex items-center gap-2">
-                            <span className="text-[9px] font-mono text-[#8A8880] uppercase tracking-wider">{alert.source}</span>
+                            <span className="text-[9px] font-mono text-[var(--text-secondary)] uppercase tracking-wider">{alert.source}</span>
                             {alert.time && (
-                              <span className="text-[9px] font-mono text-[#6F8092] flex items-center gap-1 border-l border-[#2A2A28] pl-2">
+                              <span className="text-[9px] font-mono text-[var(--text-secondary)] flex items-center gap-1 border-l border-[var(--border-secondary)] pl-2 shrink-0">
                                 <Clock className="w-2.5 h-2.5" />
-                                {new Date(alert.time).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                                {new Date(alert.time).toLocaleString([], { ...(alert.type === 'cyber' ? { month: 'short', day: 'numeric' } : {}), hour: '2-digit', minute: '2-digit' })}
                               </span>
                             )}
                           </div>
@@ -251,7 +260,7 @@ export default function LiveAlerts({ data, onLocate, onWatchFeed }: LiveAlertsPr
               </div>
               {filtered.length === 0 && (
                 <div className="text-center py-4 text-[10px] font-mono text-[var(--text-muted)]">
-                  No alerts for this filter
+                  {filter === 'cyber' && !cyber ? (cyberFailed ? 'THOTH is not reachable, so there are no cyber alerts' : 'Loading…') : 'No alerts for this filter'}
                 </div>
               )}
             </div>
