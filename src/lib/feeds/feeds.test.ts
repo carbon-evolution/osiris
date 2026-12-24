@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest';
-import { fetchEarthquakes } from './earthquakes';
+import { deflateRawSync } from 'node:zlib';
+import { fetchEarthquakes, parseCwaReport, unzipText } from './earthquakes';
 import { fetchMarkets } from './markets';
 import { fetchFlights } from './flights';
 import { FEEDS, FEED_BY_KIND } from './registry';
@@ -14,6 +15,22 @@ function stubFetch(route: Route) {
   return fn;
 }
 afterEach(() => vi.unstubAllGlobals());
+
+/** Minimal zip writer: enough structure for unzipText (deflated entries, no CRC). */
+function zip(files: string[]): Uint8Array<ArrayBuffer> {
+  const locals: Buffer[] = [], dir: Buffer[] = [];
+  let at = 0;
+  for (const text of files) {
+    const body = deflateRawSync(Buffer.from(text));
+    const l = Buffer.alloc(30); l.writeUInt32LE(0x04034b50, 0);
+    const d = Buffer.alloc(46); d.writeUInt32LE(0x02014b50, 0); d.writeUInt16LE(8, 10);
+    d.writeUInt32LE(body.length, 20); d.writeUInt32LE(at, 42);
+    locals.push(l, body); dir.push(d); at += 30 + body.length;
+  }
+  const end = Buffer.alloc(22); end.writeUInt32LE(0x06054b50, 0);
+  end.writeUInt16LE(files.length, 10); end.writeUInt32LE(at, 16);
+  return new Uint8Array(Buffer.concat([...locals, ...dir, end]));
+}
 
 const down = () => new Response('nope', { status: 503 });
 
@@ -33,8 +50,25 @@ describe('fetchEarthquakes', () => {
     ],
   };
 
+  const report = (o: { time: number; lat: number; lng: number; id: string }) => `<?xml version="1.0"?><cwaopendata><Earthquake>
+    <ReportContent>Magnitude 4.1 earthquake occurred. Highest intensity was 5- around Yilan County.</ReportContent>
+    <Web>https://scweb.cwa.gov.tw/en-US/earthquake/details/${o.id}</Web>
+    <EarthquakeInfo><OriginTime>${new Date(o.time).toISOString()}</OriginTime>
+    <Epicenter><EpicenterLongitude>${o.lng}</EpicenterLongitude><EpicenterLatitude>${o.lat}</EpicenterLatitude><Location>33.1 km NNE of Hualien County Hall</Location></Epicenter>
+    <FocalDepth>14.9</FocalDepth><EarthquakeMagnitude><MagnitudeType>ML</MagnitudeType><MagnitudeValue> 4.1</MagnitudeValue></EarthquakeMagnitude>
+    </EarthquakeInfo></Earthquake></cwaopendata>`;
+
+  /** Route by host; any upstream left out answers 503. */
+  const upstreams = (o: { usgs?: object; emsc?: object; cwa?: string[] }): Route => (url) => {
+    const { hostname, pathname } = new URL(url);
+    if (hostname === 'earthquake.usgs.gov') return o.usgs ? Response.json(o.usgs) : down();
+    if (hostname === 'www.seismicportal.eu') return o.emsc ? Response.json(o.emsc) : down();
+    if (!o.cwa) return down();
+    return new Response(zip(pathname.includes('E-A0015') ? o.cwa : []));
+  };
+
   it('merges USGS and EMSC and drops near-duplicates', async () => {
-    stubFetch((url) => Response.json(new URL(url).hostname === 'earthquake.usgs.gov' ? usgs : emsc));
+    stubFetch(upstreams({ usgs, emsc }));
     const r = await fetchEarthquakes();
     expect(r.total).toBe(2);
     expect(r.sources).toBe('USGS + EMSC');
@@ -46,7 +80,7 @@ describe('fetchEarthquakes', () => {
   });
 
   it('serves one source when the other is down', async () => {
-    stubFetch((url) => (new URL(url).hostname === 'earthquake.usgs.gov' ? down() : Response.json(emsc)));
+    stubFetch(upstreams({ emsc }));
     const r = await fetchEarthquakes();
     expect(r.sources).toBe('EMSC');
     expect(r.earthquakes.every(q => q.source === 'EMSC')).toBe(true);
@@ -56,6 +90,35 @@ describe('fetchEarthquakes', () => {
   it('throws when both sources fail, so the cache keeps the last snapshot', async () => {
     stubFetch(down);
     await expect(fetchEarthquakes()).rejects.toThrow('all earthquake sources unavailable');
+    // CWA covers Taiwan only: it must not replace the last good world-wide snapshot.
+    stubFetch(upstreams({ cwa: [report({ id: 'tw1', time: now, lat: 24.25, lng: 121.78 })] }));
+    await expect(fetchEarthquakes()).rejects.toThrow('all earthquake sources unavailable');
+  });
+
+  it('adds CWA reports from the last 24 h and drops older ones', async () => {
+    stubFetch(upstreams({ usgs, emsc, cwa: [
+      report({ id: 'tw1', time: now - 3600_000, lat: 24.25, lng: 121.78 }),
+      report({ id: 'old', time: now - 25 * 3600_000, lat: 23, lng: 121 }),
+    ] }));
+    const r = await fetchEarthquakes();
+    expect(r.sources).toBe('USGS + EMSC + CWA');
+    expect(r.earthquakes.map(q => q.id)).toEqual(['us1', 'cwa-tw1', 'emsc-E2']);
+    expect(r.earthquakes[1]).toMatchObject({
+      lat: 24.25, lng: 121.78, depth: 14.9, magnitude: 4.1, time: now - 3600_000, intensity: '5-', source: 'CWA',
+      place: '33.1 km NNE of Hualien County Hall, Taiwan', url: 'https://scweb.cwa.gov.tw/en-US/earthquake/details/tw1',
+    });
+  });
+
+  it('keeps the USGS row for a shared event but adds the CWA intensity', async () => {
+    stubFetch(upstreams({ usgs, emsc, cwa: [report({ id: 'same', time: now + 5000, lat: 35.7, lng: 139.8 })] }));
+    const r = await fetchEarthquakes();
+    expect(r.earthquakes.map(q => q.id)).toEqual(['us1', 'emsc-E2']);
+    expect(r.earthquakes[0]).toMatchObject({ source: 'USGS', magnitude: 5.1, intensity: '5-' });
+  });
+
+  it('rejects damaged CWA data', () => {
+    expect(() => unzipText(Buffer.from('<html>blocked</html>'))).toThrow('not a zip file');
+    expect(parseCwaReport('<cwaopendata></cwaopendata>')).toBeNull();
   });
 });
 

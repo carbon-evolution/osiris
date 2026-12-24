@@ -9,28 +9,42 @@ export const dynamic = 'force-dynamic';
  *
  * Serves the WRI Global Power Plant Database as GeoJSON.
  * To refresh the dataset: run scripts/download-power-plants.sh
+ *
+ * WRI's Taiwan records are years old (no offshore wind, retired nuclear shown as
+ * active), so they are replaced by public/data/taiwan-power-plants.json: dated,
+ * with status, operator and a source per plant.
  */
+
+type Plants = GeoJSON.FeatureCollection & { metadata?: Record<string, unknown> };
+
+const readPlants = async (file: string): Promise<Plants> =>
+  JSON.parse(await fs.readFile(path.join(process.cwd(), 'public', 'data', file), 'utf-8'));
+
+async function withTaiwan(world: Plants): Promise<Plants> {
+  let taiwan: Plants;
+  try {
+    taiwan = await readPlants('taiwan-power-plants.json');
+  } catch {
+    return world; // keep WRI's records rather than show none
+  }
+  return {
+    ...world,
+    metadata: { ...world.metadata, taiwan: taiwan.metadata },
+    features: [...world.features.filter((f) => f.properties?.country !== 'Taiwan'), ...taiwan.features],
+  };
+}
 
 export async function GET() {
   try {
-    const filePath = path.join(process.cwd(), 'public', 'data', 'power-plants.json');
-    let raw: string;
-
+    let world: Plants;
     try {
-      await fs.access(filePath);
-      raw = await fs.readFile(filePath, 'utf-8');
+      world = await readPlants('power-plants.json');
     } catch {
-      // Fallback: return a compact embedded set of major plants
-      return NextResponse.json(fallbackPlants(), {
-        headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' },
-      });
+      // Fallback: a compact embedded set of major plants
+      world = fallbackPlants();
     }
-
-    return NextResponse.json(JSON.parse(raw), {
-      headers: {
-        'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400',
-        'Content-Type': 'application/json',
-      },
+    return NextResponse.json(await withTaiwan(world), {
+      headers: { 'Cache-Control': 'public, s-maxage=3600, stale-while-revalidate=86400' },
     });
   } catch (error) {
     console.error('[OSIRIS] Power plants error:', error instanceof Error ? error.message : error);
@@ -39,7 +53,7 @@ export async function GET() {
 }
 
 /** Embedded fallback: ~200 of the world's most significant power plants */
-function fallbackPlants() {
+function fallbackPlants(): Plants {
   return {
     type: 'FeatureCollection',
     metadata: { source: 'WRI Global Power Plant Database (embedded fallback)', download_url: 'https://datasets.wri.org/dataset/globalpowerplantdatabase', run_script: 'scripts/download-power-plants.sh' },
