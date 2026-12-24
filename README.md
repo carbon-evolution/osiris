@@ -69,7 +69,21 @@ Built on **Next.js 16 (App Router)**, **React 19**, and **MapLibre GL JS** (WebG
 
 ![Global sea-surface temperature gradient on the 3D globe with the OSIRIS Analyst answering an El Niño weather question](docs/screenshots/temperature-ocean-ai-weather.jpg)
 
-*Smooth global temperature field — ocean SST (NOAA OISST / Open-Meteo) and land air-temp — rendered as EPSG:3857 raster tiles that register precisely on the 3D globe, with a NOAA `BlueWhiteRed` gradient and a live °C legend (top-right). The **OSIRIS Analyst** (right) answers weather/climate questions across the globe — here, El Niño 2026 — grounded in the live temperature field plus web search.*
+*Global sea and land temperature, rendered as EPSG:3857 raster tiles that line up with the 3D globe, with a °C legend (top right). The **OSIRIS Analyst** (right) answers weather and climate questions from the live temperature field plus web search. The screenshot shows an earlier colour palette.*
+
+![Sea-surface temperature on 15 January 1998: the El Niño warm water reaches the coast of Peru and Ecuador](docs/screenshots/temperature-past-1998-01-15.jpg)
+
+*Any past day, back to 1940 for land and 1981 for the sea: here 15 January 1998, with the El Niño warm water off South America.*
+
+### 🌬️ Air quality, and a climate report for any place
+
+![Air quality over Asia, cities coloured by US AQI](docs/screenshots/air-quality-asia.jpg)
+
+*116 cities, coloured by US AQI, European AQI, PM2.5, PM10, ozone, NO₂, SO₂ or UV index. Click a city for every value.*
+
+<img src="docs/screenshots/climate-report.png" width="420" alt="Climate report: yearly temperature since 1940, the normal year, projected change, height, 14-day forecast range and the months ahead">
+
+*Part of the climate and water report: right-click the map, then "Load climate and water report".*
 
 ### 🧠 Every layer feeds the AI analyst
 
@@ -98,6 +112,15 @@ Intel panel. Results render on a self-contained dark card, readable in both them
 ---
 
 ## 🆕 Recent Updates
+
+**Climate history, air quality and Taiwan data (December 2026):**
+
+- **Temperature maps for past days** — pick a date in the legend and the sea and land layers redraw for that day ([#154](https://github.com/carbon-evolution/osiris/pull/154)).
+- **Climate and water report** — right-click any point for temperature since 1940, the 14-day forecast range, the months ahead, projected change to 2050, sea state, river flow, PM2.5, solar energy and height ([#154](https://github.com/carbon-evolution/osiris/pull/154)).
+- **Air quality layer** — 29 datasets from Copernicus CAMS through Open-Meteo: 19 for all 116 cities and 10 more, such as pollen, for 30 cities in and around Europe ([#150](https://github.com/carbon-evolution/osiris/pull/150), [#154](https://github.com/carbon-evolution/osiris/pull/154)).
+- **Taiwan** — earthquake reports from the Central Weather Administration, and a dated list of 61 power plants ([#144](https://github.com/carbon-evolution/osiris/pull/144)).
+- **More reliable feeds** — severe weather keeps its last good events when a source is down, and the abuse.ch feeds use the free key they now require ([#148](https://github.com/carbon-evolution/osiris/pull/148)).
+- **No more stalled page** — a temperature map still being drawn no longer holds up the other panels ([#154](https://github.com/carbon-evolution/osiris/pull/154)).
 
 **MarineTraffic-style live vessel tracking (July 2026):**
 
@@ -181,12 +204,11 @@ Layers are organized into intuitive groups in the left-hand rail. Toggle any lay
 - **Earthquakes (24h)** — USGS + EMSC + Taiwan's CWA merged and deduplicated (keyless; EMSC fills gaps in EU/Asia coverage, CWA adds felt events and local intensity in Taiwan)
 - **🔥 Active Wildfires** — NASA FIRMS (VIIRS S-NPP / NOAA-20 / NOAA-21 + MODIS) + EONET volcanic events, capped at ~3,000 hotspots for performance
 - **⛈️ Severe Weather** — NASA EONET + NOAA/NWS alerts + GDACS global cyclones/floods/droughts
-- **🕰️ Past temperature maps** — the sea and land temperature layers can draw a chosen past day from the legend's date field: NOAA CoralTemp from 1985, NOAA OISST from 1981, NASA MODIS ground temperature from 2002, land air temperature (Open-Meteo, ERA5) from 1940
-- **📈 Climate and water report** — right-click a point and load it: temperature since 1940, 14-day ensemble range, months ahead, projected change to 2050, sea state and sea temperature, river flow, PM2.5 and solar history, height (keyless; Open-Meteo, non-commercial use; a new place uses about 450 of the 10,000 free calls a day)
+- **🕰️ Past temperature maps** — the sea and land temperature layers can draw a chosen past day from the legend's date field (a new day takes 1 to 3 minutes to draw, then it is cached): NOAA CoralTemp from 1985, NOAA OISST from 1981, NASA MODIS ground temperature from 2002, land air temperature (Open-Meteo, ERA5) from 1940
+- **📈 Climate and water report** — right-click a point and load it: temperature since 1940, 14-day ensemble range, months ahead, projected change to 2050, sea state and sea temperature, river flow, PM2.5 and solar history, height (keyless; Open-Meteo, non-commercial use; a new place uses about 460 of the 10,000 free calls a day)
 - **🌬️ Air Quality** — US and European AQI, PM2.5, PM10, ozone, NO₂, SO₂, CO, dust, UV index, CO₂, methane and more in 116 cities, plus pollen and ammonia in Europe; pick which one colours the map (keyless; Open-Meteo / Copernicus CAMS model values, not station readings)
-- **🌫️ Air Quality** — Real-time AQI measurements
 - **☀️ Space Weather** — NOAA SWPC: Kp index (geomagnetic storms), solar flares, CME alerts
-- **🌡️ Temperature Field** — Global sea-surface + land air-temperature gradient (keyless): **Sea Temp · Open-Meteo**, **Sea Temp · NOAA OISST** (ERDDAP), and **Land Temp · Open-Meteo**, plus in-situ **NOAA NDBC buoy** readings. Rendered server-side as coastline-clipped EPSG:3857 raster tiles (globe-accurate) with a NOAA `BlueWhiteRed` gradient and a live °C legend. Right-click any point for a live reading (MET Norway → Open-Meteo).
+- **🌡️ Temperature Field** — four keyless layers: **Sea Temp · NOAA CoralTemp** and **Sea Temp · NOAA OISST** (satellite, 0.5° on the map), **Land Temp · Open-Meteo** (daily mean air temperature on a coarse 5° grid, good for regions rather than single cities) and **Land Surface Temp · NASA MODIS** (daytime ground temperature over 8 days), plus in-situ **NOAA NDBC buoy** readings. Right-click any point for a live reading (MET Norway → Open-Meteo).
 
 #### ⚡ Threats & Conflict
 - **☢️ Nuclear Facilities / Power Plants** — Global static dataset with facility details
@@ -563,6 +585,9 @@ Every data domain gets its own isolated route under `src/app/api/`:
 | `/api/fires` | NASA FIRMS hotspot data | Keyless (key for API mode) |
 | `/api/weather` | NOAA/NWS + GDACS severe weather | Keyless |
 | `/api/air-quality` | AQI, pollutants, gases, UV and (Europe) pollen in 116 cities (modelled, not station readings) | Open-Meteo (Copernicus CAMS), keyless |
+| `/api/climate` | Outlook, sea, air, sun, river and height for one point | Open-Meteo, keyless |
+| `/api/climate/history` | Temperature since 1940 and projected change to 2050 for one point | Open-Meteo (ERA5, CMIP6), keyless |
+| `/api/temperature/fieldtile` | Sea and land temperature map tiles; `date=YYYY-MM-DD` for a past day | NOAA, NASA GIBS, Open-Meteo, keyless |
 | `/api/flights` | OpenSky live aircraft | Keyless |
 | `/api/flight/enrich` | adsbdb flight route enrichment | Keyless |
 | `/api/maritime` | AIS + static port/chokepoint data | Optional AIS key |
@@ -654,6 +679,8 @@ This is a **research and educational aggregator** of third-party open sources. E
 - **Gated data** — ACLED requires account approval for API access; some sources need free API keys
 - **Stale endpoints** — Individual cameras, news streams, and threat feeds come and go over time
 - **Rate limits** — Free-tier upstream APIs (ipapi.co: 1,000/day, Shodan InternetDB: per-IP) may throttle
+- **Open-Meteo's free service** — for non-commercial use only, with limits per minute, hour (5,000 calls) and day (10,000). When they are used up, new climate reports and land temperature maps wait until the limit resets; cached ones keep working
+- **Model values** — air quality and climate report values are mostly model estimates for an area, not station readings
 - **Sparse coverage** — GPS jamming, supply chain, and certain threat feeds are best-effort
 - **Financial data** — Yahoo Finance scraping may break; falls back to estimated values
 
@@ -746,6 +773,9 @@ OSIRIS is built on the open-source [OSIRIS project by simplifaisoul](https://git
 - **CWA** (Central Weather Administration, Taiwan) — Felt-earthquake reports
 - **Taipower, Taiwan Energy Administration & OpenStreetMap contributors (ODbL)** — Taiwan power plants
 - **NOAA SWPC** — Space weather prediction
+- **NOAA Coral Reef Watch & NOAA OISST** — Sea-surface temperature
+- **NASA EOSDIS GIBS** — MODIS and VIIRS land surface temperature
+- **[Open-Meteo](https://open-meteo.com/)** (CC BY 4.0) — Air quality, weather history, forecasts, marine and river data, from Copernicus CAMS, ECMWF (ERA5), CMIP6 and GloFAS
 - **OpenSky Network** — Crowdsourced aviation surveillance
 - **GDELT Project** — Global event detection at scale
 - **ACLED** — Armed conflict location & event data

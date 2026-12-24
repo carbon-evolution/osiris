@@ -25,5 +25,8 @@ it('asks for a short wait on "too many concurrent requests", not for the next mi
   reply('Too many concurrent requests');
   expect((await openMeteoFetch('https://x', 1000)).headers.get('retry-after')).toBe('2');
   reply('Minutely API request limit exceeded.');
-  expect((await openMeteoFetch('https://x', 1000)).headers.get('retry-after')).toBeNull();
+  const minute = await openMeteoFetch('https://x', 1000);
+  expect([minute.status, minute.headers.get('retry-after')]).toEqual([429, null]);
+  reply('Hourly API request limit exceeded. Please try again in the next hour.');
+  expect((await openMeteoFetch('https://x', 1000)).status).toBe(403); // not retried
 });
