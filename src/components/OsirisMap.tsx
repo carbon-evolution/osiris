@@ -372,7 +372,7 @@ function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightCl
         map.addImage('track-arrow', { width: s * ICON_DPR, height: s * ICON_DPR, data: new Uint8Array(ctx.getImageData(0, 0, s * ICON_DPR, s * ICON_DPR).data) }, { pixelRatio: ICON_DPR });
       }
 
-      const sources = ['flights','military','jets','private-fl','satellites','orbit','earthquakes','gdelt','gps-jamming','day-night','cctv','fires','weather','infrastructure','maritime','maritime-choke','maritime-ships','live-news','sigint-news','conflict-zones', 'war-alerts-targets', 'war-alerts-lines', 'balloons', 'radiation', 'ip-sweep-devices', 'ip-sweep-pulse', 'ip-sweep-connections', 'scan-targets', 'malware-nodes', 'network-mesh', 'flight-route', 'flight-track', 'ransomware', 'eurepoc', 'power_plants', 'cables'];
+      const sources = ['flights','military','jets','private-fl','satellites','orbit','earthquakes','gdelt','gps-jamming','day-night','cctv','fires','weather','air-quality','infrastructure','maritime','maritime-choke','maritime-ships','live-news','sigint-news','conflict-zones', 'war-alerts-targets', 'war-alerts-lines', 'balloons', 'radiation', 'ip-sweep-devices', 'ip-sweep-pulse', 'ip-sweep-connections', 'scan-targets', 'malware-nodes', 'network-mesh', 'flight-route', 'flight-track', 'ransomware', 'eurepoc', 'power_plants', 'cables'];
       sources.forEach(s => map.addSource(s, { type: 'geojson', data: EMPTY_FC }));
       map.addSource('threat-intel-nodes', { type: 'geojson', data: EMPTY_FC });
 map.addSource('drop-nodes', { type: 'geojson', data: EMPTY_FC });
@@ -650,6 +650,17 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         'text-field': ['get','title'], 'text-size': 9, 'text-font': ['Open Sans Regular'],
         'text-offset': [0, 2], 'text-max-width': 14, 'text-allow-overlap': false,
       }, paint: { 'text-color': '#7E57C2', 'text-halo-color': 'rgba(6,8,15,0.9)', 'text-halo-width': 1, 'text-opacity': 0.8 }});
+
+      // Air quality: one dot per city in its EPA PM2.5 level colour, with the value beside the name
+      map.addLayer({ id: 'air-dots', type: 'circle', source: 'air-quality', paint: {
+        'circle-radius': ['interpolate',['linear'],['zoom'], 1,4, 5,8, 10,12],
+        'circle-color': ['get','color'], 'circle-opacity': 0.85,
+        'circle-stroke-width': 1.5, 'circle-stroke-color': '#06080F',
+      }});
+      map.addLayer({ id: 'air-label', type: 'symbol', source: 'air-quality', layout: {
+        'text-field': ['concat', ['get','name'], ' ', ['to-string', ['get','pm25']]], 'text-size': 12, 'text-font': ['Open Sans Regular'],
+        'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-allow-overlap': false,
+      }, paint: { 'text-color': '#14202B', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 }});
 
       // NDBC buoys — in-situ sea/air temp, NOAA/NASA diverging RdBu palette
       // (cold blue → ~15°C white → hot deep red), matching the temperature fields.
@@ -1551,7 +1562,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
 
     // ── Generic hover for clickables ──
-    ['conflict-icons','cctv-dots','eq-circles','sat-dots','sat-label','fires-heat','gdelt-dots','weather-dots','infra-dots','maritime-dots','choke-dots','news-dots','sigint-news-dots','balloon-dots','rad-dots','ship-dots','sweep-device-dots','scan-targets-dots','malware-dots','ransomware-dots','eurepoc-dots','power-plants-dots','cables-line','cable-landing-points-dots'].forEach(layer => {
+    ['conflict-icons','cctv-dots','eq-circles','sat-dots','sat-label','fires-heat','gdelt-dots','weather-dots','air-dots','infra-dots','maritime-dots','choke-dots','news-dots','sigint-news-dots','balloon-dots','rad-dots','ship-dots','sweep-device-dots','scan-targets-dots','malware-dots','ransomware-dots','eurepoc-dots','power-plants-dots','cables-line','cable-landing-points-dots'].forEach(layer => {
       map.on('mouseenter', layer, () => { map.getCanvas().style.cursor = 'pointer'; });
       map.on('mouseleave', layer, () => { map.getCanvas().style.cursor = ''; });
     });
@@ -1722,6 +1733,24 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
           ${p.area ? `<div><span style="color:#6F8092;">AREA</span><br/><span style="color:#1E293B;">${p.area}</span></div>` : `<div><span style="color:#6F8092;">COORDS</span><br/><span style="color:#1E293B;">${coords[1].toFixed(2)}°, ${coords[0].toFixed(2)}°</span></div>`}
         </div>
         ${p.source ? `<a href="${safeUrl(raw.source)}" target="_blank" style="${linkStyle}color:#C026D3;border:1px solid rgba(224,64,251,0.4);background:rgba(224,64,251,0.1);display:inline-block;width:100%;box-sizing:border-box;text-align:center;">📡 ${p.provider || 'SOURCE'} ↗</a>` : ''}
+      </div>`);
+    });
+
+    // ── Air quality (modelled PM2.5) ──
+    map.on('click', 'air-dots', e => {
+      if (!e.features?.length) return;
+      const p = escDeep(e.features[0].properties ?? {});
+      const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
+      const time = p.time ? new Date(p.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'unknown';
+      popup(coords, `<div style="${pStyle}border:1px solid ${p.color};">
+        <div style="color:#1E293B;font-size:14px;font-weight:700;margin-bottom:6px;">${p.name}, ${p.country}</div>
+        <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;color:#1E293B;">
+          <span style="width:12px;height:12px;border-radius:50%;background:${p.color};border:1px solid #1E293B;"></span>
+          <span style="font-size:16px;font-weight:700;">${p.pm25} ${p.unit}</span><span style="font-size:11px;">PM2.5 · ${p.level}</span>
+        </div>
+        <div style="font-size:10px;color:#1E293B;margin-bottom:4px;">${time} (your time)</div>
+        <div style="font-size:9px;color:#52616F;line-height:1.4;margin-bottom:8px;">Model estimate, not a station reading. Levels use the US EPA scale.</div>
+        <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener noreferrer" style="${linkStyle}color:#1E293B;border:1px solid #1E293B40;display:inline-block;width:100%;box-sizing:border-box;text-align:center;">Open-Meteo / Copernicus CAMS ↗</a>
       </div>`);
     });
 
@@ -2240,6 +2269,11 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
+    setGeo('air-quality', activeLayers.air_quality && data.air_quality ? data.air_quality.map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { name: s.name, country: s.country, pm25: s.pm25, unit: s.unit, level: s.level, color: s.color, time: s.lastUpdated || '' } })) : []);
+  }, [mapReady, data.air_quality, activeLayers.air_quality, setGeo]);
+
+  useEffect(() => {
+    if (!mapReady) return;
     setGeo('infrastructure', activeLayers.infrastructure && data.infrastructure ? data.infrastructure.map((i) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [i.lng, i.lat] }, properties: { name: i.name, city: i.city, country: i.country, status: i.status, reactors: i.reactors, capacityMW: i.capacityMW, owner: i.owner } })) : []);
   }, [mapReady, data.infrastructure, activeLayers.infrastructure, setGeo]);
 
@@ -2364,6 +2398,7 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     setVis(['cctv-glow','cctv-dots','cctv-label'], activeLayers.cctv);
     setVis(['fires-heat'], activeLayers.fires);
     setVis(['weather-glow','weather-dots','weather-label'], activeLayers.weather);
+    setVis(['air-dots','air-label'], activeLayers.air_quality);
     setVis(['infra-glow','infra-dots','infra-label'], activeLayers.infrastructure);
     setVis(['maritime-glow','maritime-dots','maritime-label'], activeLayers.maritime);
     setVis(['choke-glow','choke-dots','choke-label'], activeLayers.maritime);
