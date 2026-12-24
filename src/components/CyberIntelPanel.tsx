@@ -196,8 +196,8 @@ export default function CyberIntelPanel({ reconFindings = [], onLocate }: CyberI
               onClick={() => setActiveTab(tab.key)}
               className={`flex items-center gap-1 px-2 py-1 rounded text-[8px] font-mono font-bold tracking-wider transition-all ${
                 isActive
-                  ? 'bg-white/10 text-white border border-white/20'
-                  : 'text-[var(--text-muted)] hover:text-white hover:bg-white/5 border border-transparent'
+                  ? 'bg-[#C026D3]/10 text-[#C026D3] border border-[#C026D3]/30'
+                  : 'text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:bg-[var(--hover-accent)] border border-transparent'
               }`}
             >
               <Icon className="w-2.5 h-2.5" />
