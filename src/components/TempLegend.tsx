@@ -1,6 +1,8 @@
 'use client';
 
 import { motion } from 'framer-motion';
+import TempDate from './TempDate';
+import type { TempLayer } from '@/lib/temperatureLayers';
 import { LAND_RAMP, rampGradient, SEA_RAMP, type Ramp } from '@/lib/temperatureRamps';
 
 /**
@@ -37,9 +39,12 @@ function Bar({ label, ramp, ticks }: { label: string; ramp: Ramp; ticks: number[
   );
 }
 
-export default function TempLegend({ sea, land, landSurface = false }: { sea: boolean; land: boolean; landSurface?: boolean }) {
+export default function TempLegend({ layers, date, onDate, drawn }: { layers: readonly TempLayer[]; date: string; onDate: (date: string) => void; drawn: Record<string, 'ready' | 'failed'> }) {
+  const sea = layers.some((l) => l.domain === 'ocean');
+  const land = layers.some((l) => l.source === 'open-meteo');
+  const landSurface = layers.some((l) => l.source === 'nasa-modis-lst');
   if (!sea && !land && !landSurface) return null;
-  const landLabel = land && landSurface ? 'LAND (AIR / GROUND) · °C' : landSurface ? 'LAND SURFACE (DAYTIME) · °C' : "LAND AIR · TODAY'S MEAN · °C";
+  const landLabel = land && landSurface ? 'LAND (AIR / GROUND) · °C' : landSurface ? 'LAND SURFACE (DAYTIME) · °C' : date ? 'LAND AIR · DAILY MEAN · °C' : "LAND AIR · TODAY'S MEAN · °C";
   return (
     <motion.div
       initial={{ opacity: 0, y: 10 }}
@@ -54,6 +59,7 @@ export default function TempLegend({ sea, land, landSurface = false }: { sea: bo
       <div className="mt-1 text-[8px] font-mono tracking-wide text-[var(--text-muted)]">
         Right-click the map for a point reading
       </div>
+      <TempDate key={layers.map((l) => l.source).join()} layers={layers} date={date} onDate={onDate} drawn={drawn} />
     </motion.div>
   );
 }

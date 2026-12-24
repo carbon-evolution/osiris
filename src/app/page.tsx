@@ -64,10 +64,14 @@ import LiveAlerts from '@/components/LiveAlerts';
 import AiAnalyst from '@/components/AiAnalyst';
 import CacheBadges from '@/components/CacheBadges';
 import OfflineBanner from '@/components/OfflineBanner';
+import { TEMP_LAYERS } from '@/lib/temperatureLayers';
+import { useDrawnMaps } from '@/lib/useDrawnMaps';
 
 const OsirisMap = dynamic(() => import('@/components/OsirisMap'), { ssr: false });
 const LayerPanel = dynamic(() => import('@/components/LayerPanel'));
 const TempLegend = dynamic(() => import('@/components/TempLegend'));
+const ClimateReport = dynamic(() => import('@/components/ClimateReport'));
+const AirLegend = dynamic(() => import('@/components/AirLegend'));
 const VesselLegend = dynamic(() => import('@/components/VesselLegend'));
 const CameraViewer = dynamic(() => import('@/components/CameraViewer'));
 const OsintPanel = dynamic(() => import('@/components/OsintPanel'));
@@ -228,6 +232,8 @@ export default function Dashboard() {
   const [, setIsFullscreen] = useState(false);
   const [mobilePanel, setMobilePanel] = useState<'layers'|'markets'|'intel'|'search'|'recon'|null>(null);
   const [mapProjection, setMapProjection] = useState<'globe'|'mercator'>('globe');
+  const [airMetric, setAirMetric] = useState('us_aqi');
+  const [tempDate, setTempDate] = useState(''); // past day on the temperature layers; '' = latest
   const [mapStyle, setMapStyle] = useState<'dark'|'satellite'>('dark');
   const [sweepData, setSweepData] = useState<SweepData | null>(null);
   const [scanTargets, setScanTargets] = useState<ScanTarget[]>([]);
@@ -300,6 +306,8 @@ export default function Dashboard() {
     temperature_land_lst: false,
     buoy_temps: false,
   });
+  const tempLayers = useMemo(() => TEMP_LAYERS.filter((l) => activeLayers[l.key]), [activeLayers]);
+  const drawnMaps = useDrawnMaps(tempLayers, tempDate);
   const [liveFeedUrl, setLiveFeedUrl] = useState<string | null>(null);
   const [liveFeedName, setLiveFeedName] = useState('');
   const [liveFeedEmbedAllowed, setLiveFeedEmbedAllowed] = useState(true);
@@ -425,7 +433,7 @@ export default function Dashboard() {
       ]);
       const dossier = dRes.status === 'fulfilled' && dRes.value.ok ? await dRes.value.json() : null;
       const temperature = tRes.status === 'fulfilled' && tRes.value.ok ? await tRes.value.json() : null;
-      if (dossier) setRegionDossier({ ...dossier, temperature });
+      if (dossier) setRegionDossier({ ...dossier, coordinates: coords, temperature });
       else if (temperature) setRegionDossier({ coordinates: coords, temperature });
     } catch (e) { console.warn('[OSIRIS] Suppressed error:', e instanceof Error ? e.message : e); } finally { setDossierLoading(false); }
   }, []);
@@ -947,6 +955,9 @@ export default function Dashboard() {
           onRightClick={handleRightClick} 
           onViewStateChange={setMapView} 
           flyToLocation={flyToLocation}
+          airMetric={airMetric}
+          tempDate={tempDate}
+          drawnMaps={drawnMaps}
           sweepData={sweepData}
           scanTargets={scanTargets}
           demoMode={demoMode}
@@ -1067,10 +1078,12 @@ export default function Dashboard() {
       {!isMobile && (
         <div className="absolute top-16 right-6 z-[200] flex flex-col gap-2">
           <TempLegend
-            sea={!!(activeLayers.temperature_sea || activeLayers.temperature_sea_oisst)}
-            land={!!activeLayers.temperature_land}
-            landSurface={!!activeLayers.temperature_land_lst}
+            layers={tempLayers}
+            date={tempDate}
+            onDate={setTempDate}
+            drawn={drawnMaps}
           />
+          <AirLegend active={!!activeLayers.air_quality} metric={airMetric} onMetric={setAirMetric} />
           <VesselLegend active={!!activeLayers.maritime} shipCount={(data.maritime_ships || []).length} />
         </div>
       )}
@@ -1399,6 +1412,7 @@ export default function Dashboard() {
                   <img src={regionDossier.wikipedia.thumbnail} alt="" className="w-14 h-14 rounded object-cover flex-shrink-0" />
                 )}
 <p className="text-[8px] text-[var(--text-secondary)] leading-relaxed">{regionDossier.wikipedia.extract}</p></div></div>)}
+                {regionDossier.coordinates && <ClimateReport key={`${regionDossier.coordinates.lat},${regionDossier.coordinates.lng}`} lat={regionDossier.coordinates.lat} lng={regionDossier.coordinates.lng} />}
               </div>
             )}
           </div>

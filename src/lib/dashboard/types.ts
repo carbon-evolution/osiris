@@ -2,7 +2,7 @@ import type { NewsItem } from '@/lib/ai-engine';
 import type { Quake } from '@/lib/feeds/earthquakes';
 import type { MarketsPayload } from '@/lib/feeds/markets';
 import type { GdeltEvent } from '@/app/api/gdelt/route';
-import type { AirQualityStation } from '@/app/api/air-quality/pm25';
+import type { AirQualityStation } from '@/app/api/air-quality/stations';
 
 export type { NewsItem, Quake, GdeltEvent };
 export type { SweepResult as SweepData, SweepDevice } from '@/lib/osint-utils';

@@ -12,6 +12,17 @@ interface SearchBarProps {
   onLocate: (lat: number, lng: number) => void;
 }
 
+/** Second place search, for when OpenStreetMap is down or finds nothing. */
+async function searchOpenMeteo(q: string): Promise<{ label: string; lat: number; lng: number }[]> {
+  try {
+    const res = await fetch(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=5`);
+    const { results = [] } = (await res.json()) as { results?: { name: string; admin1?: string; country?: string; latitude: number; longitude: number }[] };
+    return results.map((r) => ({ label: [r.name, r.admin1, r.country].filter(Boolean).join(', '), lat: r.latitude, lng: r.longitude }));
+  } catch {
+    return [];
+  }
+}
+
 export default function SearchBar({ onLocate }: SearchBarProps) {
   const [open, setOpen] = useState(false);
   const [value, setValue] = useState('');
@@ -48,8 +59,9 @@ export default function SearchBar({ onLocate }: SearchBarProps) {
           headers: { 'Accept-Language': 'en' },
         });
         const data = await res.json();
-        setResults(data.map((r: { display_name: string; lat: string; lon: string }) => ({ label: r.display_name, lat: parseFloat(r.lat), lng: parseFloat(r.lon) })));
-      } catch { setResults([]); }
+        const found = data.map((r: { display_name: string; lat: string; lon: string }) => ({ label: r.display_name, lat: parseFloat(r.lat), lng: parseFloat(r.lon) }));
+        setResults(found.length ? found : await searchOpenMeteo(q));
+      } catch { setResults(await searchOpenMeteo(q)); }
       setLoading(false);
     }, 350);
   }, []);

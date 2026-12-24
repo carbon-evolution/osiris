@@ -1,6 +1,7 @@
 import { NextResponse } from 'next/server';
 import { promises as fs } from 'node:fs';
 import path from 'node:path';
+import { openMeteoFetch } from '@/lib/openMeteoFetch';
 import { buildGrid, chunk, classifyPoints, gibsTileUrl, utcDateString, type ClassifiedPoint, type LandFC } from './grid';
 import { createCostLimiter, fetchWithRetry } from './fetching';
 import { createGridServer } from './serve';
@@ -120,7 +121,7 @@ type OmResult = {
  * Which Open-Meteo variable to read: `current` (instantaneous) or `daily` (today's
  * value in each location's own time zone, so the map isn't split by day and night).
  */
-export type OmVar = { kind: 'current' | 'daily'; name: string };
+export type OmVar = { kind: 'current' | 'daily'; name: string; /** A past day (daily only). */ date?: string };
 
 /** Land: today's mean 2 m air temperature (#113). Sea: current SST (changes slowly). */
 export const LAND_VAR: OmVar = { kind: 'daily', name: 'temperature_2m_mean' };
@@ -128,7 +129,8 @@ export const SEA_VAR: OmVar = { kind: 'current', name: 'sea_surface_temperature'
 
 /** Query string for one variable (without coordinates). */
 export function omQuery(v: OmVar): string {
-  return v.kind === 'daily' ? `daily=${v.name}&timezone=auto&forecast_days=1` : `current=${v.name}`;
+  if (v.kind === 'current') return `current=${v.name}`;
+  return `daily=${v.name}&timezone=auto&${v.date ? `start_date=${v.date}&end_date=${v.date}` : 'forecast_days=1'}`;
 }
 
 /** The value of `v` in one location's response, or null. */
@@ -143,7 +145,7 @@ async function fetchBatch(baseUrl: string, field: OmVar, pts: ClassifiedPoint[])
   const lng = pts.map((p) => p.lng).join(',');
   const url = `${baseUrl}?latitude=${lat}&longitude=${lng}&${omQuery(field)}`;
   await omLimiter(pts.length);
-  const res = await fetchWithRetry(() => fetch(url, { signal: AbortSignal.timeout(FETCH_TIMEOUT) }), {
+  const res = await fetchWithRetry(() => openMeteoFetch(url, FETCH_TIMEOUT), {
     attempts: 4,
     maxDelayMs: 65_000, // a 429 can mean "wait for the next 60 s window"
   });
@@ -198,6 +200,17 @@ export async function fetchTemps(
     }
   }
   return { features, failedBatches };
+}
+
+/**
+ * Daily mean land air temperature on a past day (Open-Meteo archive: ERA5 reanalysis).
+ * Throws when any batch failed, so a grid with holes is never drawn (#109).
+ */
+export async function fetchPastLand(step: number, date: string): Promise<TempFeature[]> {
+  const land = classifyPoints(buildGrid(step), await loadLand()).filter((p) => p.kind === 'land');
+  const { features, failedBatches } = await fetchTemps(land, 'https://archive-api.open-meteo.com/v1/archive', { ...LAND_VAR, date });
+  if (failedBatches || features.length === 0) throw new Error(`land temperature for ${date} incomplete (${failedBatches} batches failed)`);
+  return features;
 }
 
 async function build(step: number): Promise<TempPayload> {

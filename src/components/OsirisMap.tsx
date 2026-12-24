@@ -15,6 +15,8 @@ import {
 import type { Layer } from '@deck.gl/core';
 import { flagFromMmsi, aisTypeLabel } from '@/lib/maritime/vesselMeta';
 import { escDeep, parseEsc, jsArg, safeUrl } from '@/lib/htmlSafety';
+import { mapQuery, TEMP_LAYERS, tileUrl } from '@/lib/temperatureLayers';
+import { DATASETS, levelOf } from '@/lib/airQuality';
 import type { DashboardData, GeoRow, NewsItem, SatelliteRow, ScanTarget, SweepData, SweepDevice, OsirisIntelEntity } from '@/lib/dashboard/types';
 import type { EnrichResult as FlightEnrichResult } from '@/app/api/flight/enrich/route';
 import type { SatEnrichResult } from '@/app/api/satellites/enrich/route';
@@ -40,6 +42,12 @@ interface OsirisMapProps {
   onRightClick?: (coords: { lat: number; lng: number }) => void;
   onViewStateChange?: (vs: { zoom: number; latitude: number }) => void;
   flyToLocation?: { lat: number; lng: number; ts: number } | null;
+  /** Dataset that colours the air quality dots (a key from src/lib/airQuality.ts). */
+  airMetric?: string;
+  /** Past day for the temperature layers; empty = latest. */
+  tempDate?: string;
+  /** Temperature maps the server has ready (see lib/useDrawnMaps.ts). */
+  drawnMaps?: Record<string, 'ready' | 'failed'>;
   projection?: 'mercator' | 'globe';
   mapStyle?: string;
   sweepData?: SweepData | null;
@@ -102,7 +110,7 @@ function splitTrackFeatures(track: [number, number][], color: string): GeoJSON.F
 // defaults to pixelRatio 1, which the GPU upscales on a 2× display → blur.
 const ICON_DPR = 2;
 
-function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightClick, onViewStateChange, flyToLocation, projection = 'globe', mapStyle = 'dark', sweepData, scanTargets = [], demoMode = false, theme = 'core' }: OsirisMapProps) {
+function OsirisMap({ data, activeLayers, onEntityClick, onMouseCoords, onRightClick, onViewStateChange, flyToLocation, airMetric = 'us_aqi', tempDate = '', drawnMaps, projection = 'globe', mapStyle = 'dark', sweepData, scanTargets = [], demoMode = false, theme = 'core' }: OsirisMapProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const mapRef = useRef<maplibregl.Map | null>(null);
   const popupRef = useRef<maplibregl.Popup | null>(null);
@@ -651,14 +659,14 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         'text-offset': [0, 2], 'text-max-width': 14, 'text-allow-overlap': false,
       }, paint: { 'text-color': '#7E57C2', 'text-halo-color': 'rgba(6,8,15,0.9)', 'text-halo-width': 1, 'text-opacity': 0.8 }});
 
-      // Air quality: one dot per city in its EPA PM2.5 level colour, with the value beside the name
+      // Air quality: one dot per city, coloured by the chosen dataset's level, with the value beside the name
       map.addLayer({ id: 'air-dots', type: 'circle', source: 'air-quality', paint: {
         'circle-radius': ['interpolate',['linear'],['zoom'], 1,4, 5,8, 10,12],
         'circle-color': ['get','color'], 'circle-opacity': 0.85,
         'circle-stroke-width': 1.5, 'circle-stroke-color': '#06080F',
       }});
       map.addLayer({ id: 'air-label', type: 'symbol', source: 'air-quality', layout: {
-        'text-field': ['concat', ['get','name'], ' ', ['to-string', ['get','pm25']]], 'text-size': 12, 'text-font': ['Open Sans Regular'],
+        'text-field': ['concat', ['get','name'], ' ', ['to-string', ['get','value']]], 'text-size': 12, 'text-font': ['Open Sans Regular'],
         'text-offset': [0, 1.4], 'text-anchor': 'top', 'text-allow-overlap': false,
       }, paint: { 'text-color': '#14202B', 'text-halo-color': '#FFFFFF', 'text-halo-width': 2 }});
 
@@ -1736,20 +1744,25 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
       </div>`);
     });
 
-    // ── Air quality (modelled PM2.5) ──
+    // ── Air quality (modelled) ──
     map.on('click', 'air-dots', e => {
       if (!e.features?.length) return;
-      const p = escDeep(e.features[0].properties ?? {});
+      const raw = e.features[0].properties ?? {};
+      const p = escDeep(raw);
       const coords = (e.features[0].geometry as GeoJSON.Point).coordinates as [number, number];
       const time = p.time ? new Date(p.time).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : 'unknown';
+      const values = JSON.parse(String(raw.values || '{}')) as Record<string, unknown>;
+      const rows = DATASETS.flatMap((d) => {
+        const v = values[d.key];
+        if (typeof v !== 'number') return [];
+        const l = levelOf(d.key, v);
+        return `<tr><td style="padding:2px 8px 2px 0;">${d.label}</td><td style="padding:2px 8px 2px 0;text-align:right;font-weight:700;white-space:nowrap;">${v} ${d.unit}</td><td style="padding:2px 0;white-space:nowrap;">${l ? `<span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${l.color};border:1px solid #1E293B;margin-right:4px;"></span>${l.level}` : ''}</td></tr>`;
+      }).join('');
       popup(coords, `<div style="${pStyle}border:1px solid ${p.color};">
-        <div style="color:#1E293B;font-size:14px;font-weight:700;margin-bottom:6px;">${p.name}, ${p.country}</div>
-        <div style="display:flex;align-items:center;gap:6px;margin-bottom:8px;color:#1E293B;">
-          <span style="width:12px;height:12px;border-radius:50%;background:${p.color};border:1px solid #1E293B;"></span>
-          <span style="font-size:16px;font-weight:700;">${p.pm25} ${p.unit}</span><span style="font-size:11px;">PM2.5 · ${p.level}</span>
-        </div>
-        <div style="font-size:10px;color:#1E293B;margin-bottom:4px;">${time} (your time)</div>
-        <div style="font-size:9px;color:#52616F;line-height:1.4;margin-bottom:8px;">Model estimate, not a station reading. Levels use the US EPA scale.</div>
+        <div style="color:#1E293B;font-size:14px;font-weight:700;">${p.name}, ${p.country}</div>
+        <div style="font-size:10px;color:#1E293B;margin:2px 0 6px;">${time} (your time) · ${Object.keys(values).length} values, scroll for all</div>
+        <div style="max-height:260px;overflow-y:auto;margin-bottom:8px;"><table style="border-collapse:collapse;font-size:10px;line-height:1.3;color:#1E293B;width:100%;">${rows}</table></div>
+        <div style="font-size:9px;color:#52616F;line-height:1.4;margin-bottom:8px;">Model estimates, not station readings. US AQI also counts the past hours, so it can differ from the PM2.5 level.</div>
         <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noopener noreferrer" style="${linkStyle}color:#1E293B;border:1px solid #1E293B40;display:inline-block;width:100%;box-sizing:border-box;text-align:center;">Open-Meteo / Copernicus CAMS ↗</a>
       </div>`);
     });
@@ -2054,7 +2067,14 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
     if (!mapReady || !mapRef.current) return;
     const map = mapRef.current;
 
-    const ensureField = (layerId: string, sourceId: string, tilesUrl: string, on: boolean) => {
+    TEMP_LAYERS.forEach((layer) => {
+      const { layerId, sourceId } = layer;
+      const query = mapQuery(layer, tempDate);
+      const tilesUrl = tileUrl(query);
+      // Hidden until its map for the chosen day is ready: any other map would pass for that day.
+      const on = !!activeLayers[layer.key] && drawnMaps?.[query] === 'ready';
+      const existing = map.getSource(sourceId) as maplibregl.RasterTileSource | undefined;
+      if (on && existing && existing.tiles[0] !== tilesUrl) existing.setTiles([tilesUrl]);
       if (on && !map.getLayer(layerId)) {
         try {
           if (!map.getSource(sourceId)) {
@@ -2066,13 +2086,8 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
         } catch (e) { console.error(`[OSIRIS] ${layerId} init failed:`, e); }
       }
       setVis([layerId], on);
-    };
-
-    ensureField('temp-ocean-field', 'temp-ocean-src', '/api/temperature/fieldtile?domain=ocean&source=noaa-coraltemp&z={z}&x={x}&y={y}', !!activeLayers.temperature_sea);
-    ensureField('temp-ocean-oisst-field', 'temp-ocean-oisst-src', '/api/temperature/fieldtile?domain=ocean&source=noaa-oisst&z={z}&x={x}&y={y}', !!activeLayers.temperature_sea_oisst);
-    ensureField('temp-land-field', 'temp-land-src', '/api/temperature/fieldtile?domain=land&source=open-meteo&z={z}&x={x}&y={y}', !!activeLayers.temperature_land);
-    ensureField('temp-land-lst-field', 'temp-land-lst-src', '/api/temperature/fieldtile?domain=land&source=nasa-modis-lst&z={z}&x={x}&y={y}', !!activeLayers.temperature_land_lst);
-  }, [mapReady, activeLayers.temperature_sea, activeLayers.temperature_sea_oisst, activeLayers.temperature_land, activeLayers.temperature_land_lst, setVis]);
+    });
+  }, [mapReady, activeLayers, tempDate, drawnMaps, setVis]);
 
   // NDBC buoys — in-situ sea/air temperature station markers.
   useEffect(() => {
@@ -2269,8 +2284,12 @@ map.addSource('mitre-nodes', { type: 'geojson', data: EMPTY_FC });
 
   useEffect(() => {
     if (!mapReady) return;
-    setGeo('air-quality', activeLayers.air_quality && data.air_quality ? data.air_quality.map((s) => ({ type: 'Feature', geometry: { type: 'Point', coordinates: [s.lng, s.lat] }, properties: { name: s.name, country: s.country, pm25: s.pm25, unit: s.unit, level: s.level, color: s.color, time: s.lastUpdated || '' } })) : []);
-  }, [mapReady, data.air_quality, activeLayers.air_quality, setGeo]);
+    setGeo('air-quality', activeLayers.air_quality && data.air_quality ? data.air_quality.flatMap((s) => {
+      const value = s.values[airMetric];
+      const level = value === undefined ? null : levelOf(airMetric, value);
+      return level ? [{ type: 'Feature' as const, geometry: { type: 'Point' as const, coordinates: [s.lng, s.lat] }, properties: { name: s.name, country: s.country, value, color: level.color, values: JSON.stringify(s.values), time: s.lastUpdated } }] : [];
+    }) : []);
+  }, [mapReady, data.air_quality, activeLayers.air_quality, airMetric, setGeo]);
 
   useEffect(() => {
     if (!mapReady) return;

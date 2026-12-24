@@ -1,4 +1,4 @@
-import { getTemperaturePayload } from '../route';
+import { fetchPastLand, getTemperaturePayload, type TempFeature } from '../route';
 import { isDomainComplete } from '../serve';
 import { fetchCoralTemp, fetchModisLst, fetchOisst, type Raster } from './rasters';
 import type { Domain, FieldPoint } from './render';
@@ -228,7 +228,7 @@ export function defaultSource(domain: Domain): string {
 }
 
 /** Gridded sources drawn directly as rasters (no IDW), with what to use if they fail. */
-const RASTER_SOURCES: Record<string, { fetch: () => Promise<Raster>; fallback?: string }> = {
+const RASTER_SOURCES: Record<string, { fetch: (date?: string) => Promise<Raster>; fallback?: string }> = {
   'noaa-coraltemp': { fetch: fetchCoralTemp, fallback: 'open-meteo' },
   'noaa-oisst': { fetch: fetchOisst },
   'nasa-modis-lst': { fetch: fetchModisLst },
@@ -242,10 +242,10 @@ export function rasterFallback(source: string): string | undefined {
   return isRasterSource(source) ? RASTER_SOURCES[source].fallback : undefined;
 }
 
-/** The gridded field of a raster source (throws if the upstream fails). */
-export function getDomainRaster(source: string): Promise<Raster> {
+/** The gridded field of a raster source, latest or on a past day (throws if the upstream fails). */
+export function getDomainRaster(source: string, date?: string): Promise<Raster> {
   if (!isRasterSource(source)) throw new Error(`not a raster source: ${source}`);
-  return RASTER_SOURCES[source].fetch();
+  return RASTER_SOURCES[source].fetch(date);
 }
 
 /** Resolve a requested source id to a live one valid for the domain (else the default). */
@@ -257,6 +257,9 @@ export function resolveSource(domain: Domain, requested: string | null): string 
 
 // ── Live grid fetchers ──────────────────────────────────────────────
 
+const toPoints = (features: TempFeature[]): FieldPoint[] =>
+  features.map((f) => ({ lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], temp: f.properties.temp }));
+
 async function fromOpenMeteo(domain: Domain, step: number): Promise<FieldPoint[]> {
   const payload = await getTemperaturePayload(step);
   // A partial grid (some Open-Meteo batches failed) would be interpolated across the
@@ -267,9 +270,7 @@ async function fromOpenMeteo(domain: Domain, step: number): Promise<FieldPoint[]
     throw new Error(`temperature grid incomplete for ${domain} (${payload.meta.failedBatches ?? '?'} Open-Meteo batches failed)`);
   }
   const want = domain === 'land' ? 'land' : 'ocean';
-  return payload.features
-    .filter((f) => f.properties.kind === want)
-    .map((f) => ({ lng: f.geometry.coordinates[0], lat: f.geometry.coordinates[1], temp: f.properties.temp }));
+  return toPoints(payload.features.filter((f) => f.properties.kind === want));
 }
 
 /** NOAA OISST: a whole global SST grid in one strided ERDDAP CSV request (no key). */
@@ -295,7 +296,11 @@ async function fromOisst(step: number): Promise<FieldPoint[]> {
 }
 
 /** Grid points for a domain from a resolved live source. */
-export async function getDomainPoints(domain: Domain, source: string, step: number): Promise<FieldPoint[]> {
+export async function getDomainPoints(domain: Domain, source: string, step: number, date?: string): Promise<FieldPoint[]> {
+  if (date) {
+    if (domain !== 'land') throw new Error(`no past days for ${source} (${domain})`);
+    return toPoints(await fetchPastLand(step, date));
+  }
   if (source === 'noaa-oisst' && domain === 'ocean') return fromOisst(step);
   return fromOpenMeteo(domain, step);
 }
