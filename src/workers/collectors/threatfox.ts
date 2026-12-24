@@ -1,4 +1,5 @@
 import type { Collector, FeedRecord } from '../types';
+import { abuseChKey } from '../../lib/abusech';
 
 const THREATFOX_URL = 'https://threatfox-api.abuse.ch/api/v1/';
 
@@ -8,9 +9,9 @@ export const threatfoxCollector: Collector = {
   kind: 'threatfox',
   cron: '0 */2 * * *', // every 2h
   async pull() {
-    const key = process.env.THREATFOX_AUTH_KEY;
+    const key = abuseChKey('THREATFOX_AUTH_KEY');
     if (!key) {
-      console.warn('[OSIRIS][worker] threatfox: no THREATFOX_AUTH_KEY (free at auth.abuse.ch) — skipping');
+      console.warn('[OSIRIS][worker] threatfox: no THREATFOX_AUTH_KEY or URLHAUS_KEY (free at auth.abuse.ch) — skipping');
       return { data: [] };
     }
     const res = await fetch(THREATFOX_URL, {

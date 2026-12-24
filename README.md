@@ -471,7 +471,7 @@ Surfaces local OSINT/CTI datasets (configurable via `OPENCODE_ROOT`) directly in
 | `LOCAL_FIRST` | `true` (default) = local-first serving; `false` = always live |
 | `PG_*`, `REDIS_URL`, `OPENSEARCH_URL`, `NEO4J_*` | datastore connection (defaults match the compose file) |
 | `OPENCODE_ROOT` | base path for `/api/intel/*` local datasets |
-| `THREATFOX_AUTH_KEY`, `URLHAUS_AUTH_KEY`, `MALWAREBAZAAR_AUTH_KEY` | enable abuse.ch collectors |
+| `URLHAUS_KEY` | enables every abuse.ch collector (`THREATFOX_AUTH_KEY`, `URLHAUS_AUTH_KEY`, `MALWAREBAZAAR_AUTH_KEY` override it per service) |
 | `DEFECTDOJO_TOKEN` | enable DefectDojo findings |
 
 Run `npm test` for the backend's Vitest suite, and `GET /api/health/local` to check datastore connectivity. The Redis- and Postgres-backed suites skip locally when those services aren't running; start them with `npm run services:up` (and stop with `npm run services:down`). In CI they always run.
@@ -559,7 +559,7 @@ Every data domain gets its own isolated route under `src/app/api/`:
 | `/api/earthquakes` | Merged USGS + EMSC seismic events | Keyless |
 | `/api/fires` | NASA FIRMS hotspot data | Keyless (key for API mode) |
 | `/api/weather` | NOAA/NWS + GDACS severe weather | Keyless |
-| `/api/air-quality` | Real-time AQI | Open AQ |
+| `/api/air-quality` | PM2.5 in 116 cities (modelled, not station readings) | Open-Meteo (Copernicus CAMS), keyless |
 | `/api/flights` | OpenSky live aircraft | Keyless |
 | `/api/flight/enrich` | adsbdb flight route enrichment | Keyless |
 | `/api/maritime` | AIS + static port/chokepoint data | Optional AIS key |

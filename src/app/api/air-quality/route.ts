@@ -1,104 +1,37 @@
 import { withCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
+import { fetchWithRetry } from '../temperature/fetching';
+import { airQualityUrl, toStations, type OpenMeteoAir } from './pm25';
 
 /**
- * OSIRIS — Air Quality Monitoring API
- * Fetches real-time global air quality data from OpenAQ
- * FREE — No API key required
- * Data: PM2.5, PM10, O3, NO2, SO2, CO measurements worldwide
+ * OSIRIS — Air Quality API
+ * PM2.5 in major cities from Open-Meteo (Copernicus CAMS). Keyless, CC BY 4.0,
+ * free for non-commercial use. These are model values, not station readings.
+ * Replaces OpenAQ v2, which answers 410 Gone; v3 needs an API key.
  */
-
-/** Fields read from an OpenAQ v2 /latest measurement. */
-interface OpenAqMeasurement {
-  parameter?: string;
-  value: number;
-  unit?: string;
-  lastUpdated?: string;
-}
-
-/** Fields read from an OpenAQ v2 /latest location result. */
-interface OpenAqLocation {
-  location?: string;
-  city?: string;
-  country?: string;
-  coordinates?: { latitude?: number; longitude?: number };
-  measurements?: OpenAqMeasurement[];
-}
-
-interface AirQualityStation {
-  id: string;
-  name?: string;
-  city: string;
-  country?: string;
-  lat: number;
-  lng: number;
-  pm25: number;
-  unit?: string;
-  level: string;
-  color: string;
-  lastUpdated?: string;
-}
-
 async function _GET() {
   try {
-    // OpenAQ v2 — get latest measurements globally
-    // We request PM2.5 (most health-relevant) with coordinates
-    const urls = [
-      'https://api.openaq.org/v2/latest?limit=500&parameter=pm25&order_by=lastUpdated&sort=desc',
-    ];
-
-    const results = await Promise.allSettled(
-      urls.map(url =>
-        fetch(url, {
-          signal: AbortSignal.timeout(10000),
-          headers: { 'Accept': 'application/json' },
-        }).then(r => r.json())
-      )
+    const res = await fetchWithRetry(
+      () => fetch(airQualityUrl(), { signal: AbortSignal.timeout(20000) }),
+      { attempts: 3, maxDelayMs: 20000 },
     );
-
-    const stations: AirQualityStation[] = [];
-    for (const result of results) {
-      if (result.status !== 'fulfilled') continue;
-      const data: { results?: OpenAqLocation[] } = result.value;
-      for (const loc of data.results || []) {
-        if (!loc.coordinates?.latitude || !loc.coordinates?.longitude) continue;
-        const pm25 = loc.measurements?.find((m) => m.parameter === 'pm25');
-        if (!pm25) continue;
-        
-        // AQI color coding based on PM2.5 (WHO/EPA scale)
-        const val = pm25.value;
-        let level = 'Good';
-        let color = '#00E676';
-        if (val > 150) { level = 'Hazardous'; color = '#8B0000'; }
-        else if (val > 100) { level = 'Unhealthy'; color = '#FF1744'; }
-        else if (val > 55) { level = 'Unhealthy (Sensitive)'; color = '#FF9500'; }
-        else if (val > 35) { level = 'Moderate'; color = '#FFD700'; }
-
-        stations.push({
-          id: `aq-${loc.location}`,
-          name: loc.location,
-          city: loc.city || 'Unknown',
-          country: loc.country,
-          lat: loc.coordinates.latitude,
-          lng: loc.coordinates.longitude,
-          pm25: val,
-          unit: pm25.unit,
-          level,
-          color,
-          lastUpdated: pm25.lastUpdated,
-        });
-      }
-    }
+    if (!res.ok) throw new Error(`Open-Meteo ${res.status}`);
+    const body = (await res.json()) as OpenMeteoAir | OpenMeteoAir[];
+    const stations = toStations(Array.isArray(body) ? body : [body]);
+    if (stations.length === 0) throw new Error('Open-Meteo returned no PM2.5 values');
 
     return NextResponse.json({
       stations,
       total: stations.length,
+      source: 'Open-Meteo (Copernicus CAMS)',
+      modelled: true,
       timestamp: new Date().toISOString(),
     });
   } catch (error) {
     console.error('Air Quality API error:', error);
-    return NextResponse.json({ stations: [], error: 'Failed to fetch air quality data' }, { status: 500 });
+    return NextResponse.json({ stations: [], error: 'Failed to fetch air quality data' }, { status: 502 });
   }
 }
 
-export const GET = withCache('air-quality', 1800000, _GET);
+// Every city costs one Open-Meteo call, shared with the temperature layers' daily limit, so refresh every 3 h.
+export const GET = withCache('air-quality', 3 * 60 * 60 * 1000, _GET);

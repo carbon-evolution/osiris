@@ -41,7 +41,7 @@ Already wired: aisstream.io (optional key), static ports/chokepoints.
 
 ## 🌍 Natural Hazards — `/api/earthquakes`, `/api/fires`, `/api/weather`, `/api/air-quality`
 
-Already wired: USGS, EMSC, NASA FIRMS, EONET, NOAA/NWS, GDACS, OpenAQ.
+Already wired: USGS, EMSC, NASA FIRMS, EONET, NOAA/NWS, GDACS, Open-Meteo air quality.
 
 | Source | Key | Endpoint / Notes | Adds |
 |---|---|---|---|
@@ -50,7 +50,7 @@ Already wired: USGS, EMSC, NASA FIRMS, EONET, NOAA/NWS, GDACS, OpenAQ.
 | **NOAA NHC / CPHC** | 🟢 | `nhc.noaa.gov/CurrentStorms.json` | Active hurricane/typhoon track cones & forecast positions |
 | **NWS Alerts API** | 🟢 | `api.weather.gov/alerts/active` | Granular US warnings (tornado, flash-flood) — finer than GDACS |
 | **GloFAS / Copernicus EFAS** | 🟡 | `cds.climate.copernicus.eu` | Global flood forecasting |
-| **Open-Meteo** | 🟢 | `api.open-meteo.com` (+ `air-quality-api`, `flood-api`) | Keyless weather, AQI, and river-flood overlays — no-key OpenAQ backup |
+| **Open-Meteo** | 🟢 | `api.open-meteo.com` (+ `air-quality-api`, `flood-api`) | Keyless weather, AQI, and river-flood overlays; air quality is wired |
 | **Smithsonian GVP** | 🟢 | `volcano.si.edu` WFS | Authoritative volcano catalog + weekly activity |
 
 > Highest value: **NHC CurrentStorms.json** (live cyclone cones) and **Open-Meteo flood-api** (keyless flood layer).

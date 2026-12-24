@@ -1,4 +1,5 @@
 import type { Collector, FeedRecord } from '../types';
+import { abuseChKey } from '../../lib/abusech';
 
 const URLHAUS_URL = 'https://urlhaus-api.abuse.ch/v1/urls/recent/';
 
@@ -7,13 +8,12 @@ export const urlhausCollector: Collector = {
   kind: 'urlhaus',
   cron: '0 */2 * * *', // every 2h
   async pull() {
-    const key = process.env.URLHAUS_AUTH_KEY;
+    const key = abuseChKey('URLHAUS_AUTH_KEY');
     if (!key) {
-      console.warn('[OSIRIS][worker] urlhaus: no URLHAUS_AUTH_KEY (free at auth.abuse.ch) — skipping');
+      console.warn('[OSIRIS][worker] urlhaus: no URLHAUS_AUTH_KEY or URLHAUS_KEY (free at auth.abuse.ch) — skipping');
       return { urls: [] };
     }
     const res = await fetch(URLHAUS_URL, {
-      method: 'POST',
       headers: { 'Auth-Key': key },
       signal: AbortSignal.timeout(20000),
     });
