@@ -90,7 +90,7 @@ export default function ClimateReport({ lat, lng }: { lat: number; lng: number }
   return (
     <div className="space-y-3 pt-3 border-t border-[var(--border-primary)]">
       {past === undefined && <p className="text-[11px] text-[var(--text-primary)]">Loading temperature since 1940…</p>}
-      {past === null && <p className="text-[11px] text-[var(--text-primary)]">Temperature history did not load. Try again in a few minutes.</p>}
+      {past === null && <p className="text-[11px] text-[var(--text-primary)]">Temperature history did not load. Open-Meteo’s free hourly limit may be used up; try again later.</p>}
       {y && y.length > 1 && (
         <Section title="Air temperature, yearly mean (°C)" summary={rise === null ? null : <>Last 10 years against 1951–1980: <b>{signed(rise)} °C</b></>}>
           <Chart points={y} color="#C62828" unit="°C" name="Yearly mean air temperature" />
@@ -106,7 +106,7 @@ export default function ClimateReport({ lat, lng }: { lat: number; lng: number }
       )}
 
       {now === undefined && <p className="text-[11px] text-[var(--text-primary)]">Loading outlook, sea, air, sun and river…</p>}
-      {now === null && <p className="text-[11px] text-[var(--text-primary)]">Outlook, sea, air, sun and river did not load. Try again in a few minutes.</p>}
+      {now === null && <p className="text-[11px] text-[var(--text-primary)]">Outlook, sea, air, sun and river did not load. Open-Meteo’s free hourly limit may be used up; try again later.</p>}
       {now && typeof now.elevation === 'number' && <Section title="Height above sea level" summary={`${Math.round(now.elevation)} m`} />}
       {e && e.length > 1 && (
         <Section title="Next 14 days, daily mean (°C)" summary={`Band: full range of ${e[0].members} forecasts. Line: the middle one.`}>
