@@ -536,14 +536,16 @@ Run `npm test` for the backend's Vitest suite, and `GET /api/health/local` to ch
 
 ### Network diagram
 
-![OSIRIS network diagram: browser, nginx cache, Next.js app, intel and scanner sidecars, data stores, background workers and outside sources, with ports](docs/img/network-diagram.png)
+![OSIRIS architecture: the browser reaches the Next.js app on port 3000, which fetches live feeds, asks osiris-intel for entity lookups and uses Redis and Postgres; background workers fill the optional data stack; the nginx proxy, RECON scanner and local intelligence sources are optional](docs/img/architecture.svg)
 
 The browser talks to the Next.js app (port 3000), directly or through the `osiris-cache` nginx proxy (8080). The app
-fetches the live feeds and map tiles, asks `osiris-intel` for entity lookups, and can use the optional RECON scanner
-and DefectDojo. The optional data stack caches responses in Redis and Postgres, and the background workers keep it
-filled. Dashed lines are optional, unused or health-check-only links: nothing queries OpenSearch yet
-([#125](https://github.com/carbon-evolution/osiris/issues/125)), Neo4j is only health-checked, and the map does not use
-the nginx tile cache ([#127](https://github.com/carbon-evolution/osiris/issues/127)).
+fetches the live feeds and map tiles, asks `osiris-intel` for entity lookups, and can use the optional RECON scanner.
+"Local intelligence" is what it reads from the same computer when present: cyber news from
+[THOTH](https://github.com/carbon-evolution/THOTH) (port 8787), findings from DefectDojo, and the EuRepoC, OTCAD, ICS
+advisory and recon files. The optional data stack caches responses in Redis and Postgres, and the background workers
+keep it filled. Dashed lines are optional links. Nothing queries OpenSearch yet
+([#125](https://github.com/carbon-evolution/osiris/issues/125)), Neo4j is only health-checked so it is not drawn, and
+the map does not use the nginx tile cache ([#127](https://github.com/carbon-evolution/osiris/issues/127)).
 
 ### Frontend
 
