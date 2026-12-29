@@ -22,7 +22,6 @@
     "@deck.gl/layers": "^9.3.4",
     "@deck.gl/mapbox": "^9.3.4",
     "@google/generative-ai": "^0.24.1",
-    "@opensearch-project/opensearch": "^3.6.0",
     "@turf/turf": "^7.3.5",
     "@vercel/analytics": "^2.0.1",
     "framer-motion": "^12.40.0",

@@ -1,6 +1,7 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
+import { storedCve, type StoredCve } from '@/lib/storedIntel';
 
 // Only the fields read from a MITRE CVE 5.0 record.
 interface CvssMetric {
@@ -28,7 +29,43 @@ interface MitreCveRecord {
   };
 }
 
-// CVE Intelligence — fetches vulnerability details from CIRCL CVE API (free, no key)
+/**
+ * How likely it is to be exploited: EPSS score (0-1) and the date CISA listed it as
+ * exploited. Read from the local store; without one, EPSS comes from FIRST's API and
+ * the CISA date is left out.
+ */
+async function exploitation(cve: string, stored: StoredCve) {
+  let { epss, epss_percentile } = stored;
+  if (epss === undefined) {
+    try {
+      const res = await fetch(`https://api.first.org/data/v1/epss?cve=${encodeURIComponent(cve)}`, { signal: AbortSignal.timeout(5000) });
+      const row = res.ok ? (await res.json()).data?.[0] : undefined;
+      if (row && Number.isFinite(Number(row.epss))) { epss = Number(row.epss); epss_percentile = Number(row.percentile); }
+    } catch { /* the score is an extra */ }
+  }
+  return {
+    ...(epss !== undefined ? { epss, epss_percentile } : {}),
+    ...(stored.kev_added ? { kev_added: stored.kev_added } : {}),
+  };
+}
+
+const severityOf = (cvss: number | null) => (cvss === null ? null : cvss >= 9 ? 'CRITICAL' : cvss >= 7 ? 'HIGH' : cvss >= 4 ? 'MEDIUM' : 'LOW');
+
+/** The NVD record the workers stored, used when MITRE and CIRCL can't be reached. */
+function fromStore(cve: string, nvd: NonNullable<StoredCve['nvd']>, risk: object) {
+  return {
+    id: cve.toUpperCase(),
+    description: nvd.description || 'No description available.',
+    cvss: nvd.cvss,
+    severity: severityOf(nvd.cvss),
+    references: [],
+    published: nvd.published || null,
+    source: 'nvd (stored)',
+    ...risk,
+  };
+}
+
+// CVE Intelligence — vulnerability details from MITRE, then CIRCL, then the local store (free, no key)
 async function _GET(req: Request) {
   const { searchParams } = new URL(req.url);
   const cve = searchParams.get('cve');
@@ -43,6 +80,9 @@ async function _GET(req: Request) {
   if (!/^CVE-\d{4}-\d{4,}$/i.test(cve)) {
     return NextResponse.json({ error: 'Invalid CVE format. Expected: CVE-YYYY-NNNNN' }, { status: 400 });
   }
+
+  const stored = await storedCve(cve);
+  const risk = exploitation(cve.toUpperCase(), stored);
 
   try {
     const res = await fetch(`https://cveawg.mitre.org/api/cve/${encodeURIComponent(cve.toUpperCase())}`, {
@@ -69,9 +109,12 @@ async function _GET(req: Request) {
             modified: data.Modified || null,
             cwe: data.cwe || null,
             source: 'circl',
+            ...await risk,
           });
         }
       } catch { /* fall through */ }
+
+      if (stored.nvd) return NextResponse.json(fromStore(cve, stored.nvd, await risk));
 
       return NextResponse.json({
         id: cve.toUpperCase(),
@@ -79,6 +122,7 @@ async function _GET(req: Request) {
         cvss: null,
         references: [],
         source: 'unavailable',
+        ...await risk,
       });
     }
 
@@ -136,15 +180,17 @@ async function _GET(req: Request) {
       description,
       cvss,
       cvss_vector,
-      severity: severity || (cvss !== null ? (cvss >= 9 ? 'CRITICAL' : cvss >= 7 ? 'HIGH' : cvss >= 4 ? 'MEDIUM' : 'LOW') : null),
+      severity: severity || severityOf(cvss),
       cwe,
       affected,
       references,
       published: data.cveMetadata?.datePublished || null,
       modified: data.cveMetadata?.dateUpdated || null,
       source: 'mitre',
+      ...await risk,
     });
   } catch {
+    if (stored.nvd) return NextResponse.json(fromStore(cve, stored.nvd, await risk));
     return NextResponse.json({ error: 'CVE lookup failed' }, { status: 500 });
   }
 }

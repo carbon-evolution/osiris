@@ -3,7 +3,7 @@
 #   standard: docker compose -f backend/docker-compose.data.yml --profile standard up -d
 #
 # Every port is published on 127.0.0.1 only: these services use default
-# credentials (or none: Redis, OpenSearch with its security plugin disabled)
+# credentials (or none: Redis)
 # and are meant for the app on this host, never for the network.
 name: osiris-data
 services:
@@ -29,20 +29,6 @@ services:
     command: ["redis-server", "--save", "60", "1", "--maxmemory", "256mb", "--maxmemory-policy", "allkeys-lru"]
     volumes: ["redisdata:/data"]
 
-  opensearch:
-    image: opensearchproject/opensearch:2.16.0
-    profiles: ["standard"]
-    environment:
-      - discovery.type=single-node
-      - bootstrap.memory_lock=true
-      - "OPENSEARCH_JAVA_OPTS=-Xms1g -Xmx1g"
-      - DISABLE_SECURITY_PLUGIN=true
-      - DISABLE_INSTALL_DEMO_CONFIG=true
-    ulimits:
-      memlock: { soft: -1, hard: -1 }
-    ports: ["127.0.0.1:9200:9200"]
-    volumes: ["osdata:/usr/share/opensearch/data"]
-
   neo4j:
     image: neo4j:5-community
     profiles: ["standard"]
@@ -56,5 +42,4 @@ services:
 volumes:
   pgdata:
   redisdata:
-  osdata:
   neo4jdata:

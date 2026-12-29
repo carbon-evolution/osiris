@@ -55,7 +55,8 @@ interface PassiveDns { hostname?: string; record_type?: string }
 interface UrlhausUrl { url?: string; status?: string; threat?: string; date_added?: string; payload?: { sha256?: string; signature?: string; file_type?: string } }
 interface CidrMatch { cidr?: string; ip?: string; asn?: string | number; org?: string }
 interface Dnsbl { dnsbl?: string; return_code?: string }
-interface CveInfo { loading?: boolean; description?: string; severity?: string; cvss?: number | string; cwe?: string; affected?: { vendor?: string; product?: string }[] }
+interface CveInfo { loading?: boolean; description?: string; severity?: string; cvss?: number | string; cwe?: string; affected?: { vendor?: string; product?: string }[]; epss?: number; kev_added?: string }
+interface KnownIndicator { feed: string; indicator: string; malware?: string; threat?: string }
 /** What a self-locate / scan geolocation hands to the page for the map. */
 interface ScanGeo { lat: number; lng: number; city: string; country: string; isp: string; org: string; as: string; type: string }
 
@@ -865,7 +866,19 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
 
           {r.note && <div className="my-1.5 text-[9px] font-mono leading-relaxed text-[var(--text-secondary)]">{r.note}</div>}
 
-          {r.type === 'hash' && (
+          {r.known_indicators?.length > 0 && (
+            <>
+              <SectionHeader title={`IN STORED FEEDS (${r.known_indicators.length})`} icon={Bug} color="#FF3D3D" />
+              {r.known_indicators.map((k: KnownIndicator, i: number) => (
+                <div key={i} className="py-1 border-b border-[var(--border-secondary)]/10 last:border-0">
+                  <div className="text-[9px] font-mono text-[#E8EAED] break-all">{k.indicator}</div>
+                  <div className="text-[8px] font-mono text-[#FF9500]">{[k.feed, k.malware, k.threat].filter(Boolean).join(' · ')}</div>
+                </div>
+              ))}
+            </>
+          )}
+
+          {r.type === 'hash' && r.found && (
             <>
               <SectionHeader title="PAYLOAD DETAILS" icon={Bug} color="#FF9500" />
               {r.md5 && <ResultRow label="MD5" value={r.md5} />}
@@ -958,7 +971,7 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
               </a>
             </div>
           )}
-          {renderFallbackExcluding(['source','query','type','malicious','total_urls','urls','urlhaus_reference','md5','sha1','sha256','file_type','signature','first_seen','last_seen','tags','threat','status','host','date_added','last_online','filename','found','urlhaus_id','payload','note','timestamp'])}
+          {renderFallbackExcluding(['source','query','type','malicious','total_urls','urls','urlhaus_reference','md5','sha1','sha256','file_type','signature','first_seen','last_seen','tags','threat','status','host','date_added','last_online','filename','found','urlhaus_id','payload','note','known_indicators','timestamp'])}
         </div>
       );
     }
@@ -1348,6 +1361,12 @@ function OsintPanelInner({ isMobile, onSweepVisualize, onScanGeolocate, onReconF
                                     <span className="text-[12px] font-mono font-bold text-[#E8EAED]">{cveId}</span>
                                     {info?.cvss != null && (
                                       <span className="text-[10px] font-mono px-1.5 py-0.5 rounded" style={{ backgroundColor: severityColor + '15', color: severityColor, border: `1px solid ${severityColor}40` }}>CVSS {info.cvss}</span>
+                                    )}
+                                    {info?.epss != null && (
+                                      <span title="EPSS: chance of being exploited in the next 30 days" className="text-[10px] font-mono px-1.5 py-0.5 rounded bg-[#1A1A18] border border-[#2A2A28] text-[#8A8880]">EPSS {(info.epss * 100).toFixed(1)}%</span>
+                                    )}
+                                    {info?.kev_added && (
+                                      <span title={`On CISA's Known Exploited Vulnerabilities list since ${info.kev_added}`} className="text-[10px] font-mono font-bold px-1.5 py-0.5 rounded bg-[#FF3D3D]/15 border border-[#FF3D3D]/40 text-[#FF3D3D]">EXPLOITED</span>
                                     )}
                                   </div>
                                   <div className="flex items-center gap-2">
