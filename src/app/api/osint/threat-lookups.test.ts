@@ -4,6 +4,9 @@ import { stubFetch, get, json, fail, passThroughCache } from '@/test/http';
 vi.mock('@/lib/feeds/serve', () => passThroughCache());
 // Never the real cache: a local Redis or Postgres would keep the stub's hosts.
 vi.mock('@/lib/cacheFirst', () => ({ cacheFirst: async (_k: string, _t: number, load: () => Promise<unknown>) => ({ data: await load() }) }));
+// Stored feeds: empty unless a test fills them.
+const stored = vi.hoisted(() => ({ indicators: [] as object[] }));
+vi.mock('@/lib/storedIntel', () => ({ storedIndicators: async () => stored.indicators }));
 vi.mock('@/lib/sanctions', () => ({
   matchExact: vi.fn(async (v: string) => (v === 'Sanctioned Hosting LLC' ? [{ id: 'ofac-7', name: v }] : [])),
 }));
@@ -186,6 +189,22 @@ describe('osint/urlhaus', () => {
     expect(await (await GET(get('http://x/api/osint/urlhaus?url=https://bad.example/login'))).json()).toMatchObject({ found: true, threat: 'phishing', status: 'offline', tags: ['x'] });
     expect(await (await GET(get('http://x/api/osint/urlhaus?hash=' + 'b'.repeat(32)))).json()).toMatchObject({ found: true, md5: 'm', file_type: 'dll', urls: [{ url: 'http://u' }] });
     expect(String(calls[1].init?.body)).toBe(`md5_hash=${'b'.repeat(32)}`);
+  });
+
+  it('adds stored matches to a clean answer, and answers from them without a key or when abuse.ch is down', async () => {
+    const hit = { feed: 'ThreatFox', indicator: '192.0.2.1:443', malware: 'X' };
+    stored.indicators = [hit];
+    stubFetch(() => json({ query_status: 'no_results' }));
+    const url = 'http://x/api/osint/urlhaus?host=192.0.2.1';
+    expect(await (await (await load())(get(url))).json()).toMatchObject({ source: 'URLhaus (abuse.ch)', malicious: true, total_urls: 0, known_indicators: [hit] });
+    stubFetch(() => fail(500));
+    const down = await (await load())(get(url));
+    expect(down.status).toBe(200);
+    expect(await down.json()).toMatchObject({ source: 'Stored abuse.ch feeds', query: '192.0.2.1', type: 'host', malicious: true });
+    const noKey = await (await (await load(''))(get('http://x/api/osint/urlhaus?hash=' + 'a'.repeat(64)))).json();
+    expect(noKey).toMatchObject({ type: 'hash', malicious: true });
+    expect(noKey).not.toHaveProperty('error');
+    stored.indicators = [];
   });
 
   it('returns a generic 502 on upstream failure', async () => {

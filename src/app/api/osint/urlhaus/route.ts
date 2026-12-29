@@ -3,6 +3,7 @@ import { NextResponse } from 'next/server';
 import { isRateLimited, getClientIp } from '@/lib/ssrf-guard';
 import { logRouteError } from '@/lib/errors';
 import { listedHost, urlhausHosts } from '@/lib/feeds/keylessMalware';
+import { storedIndicators } from '@/lib/storedIntel';
 
 export const dynamic = 'force-dynamic';
 
@@ -69,7 +70,7 @@ async function lookupWithoutKey(type: 'host' | 'url', query: string) {
   });
 }
 
-async function _GET(req: Request) {
+async function lookup(req: Request): Promise<Response> {
   const { searchParams } = new URL(req.url);
   const host = searchParams.get('host');
   const url = searchParams.get('url');
@@ -278,6 +279,24 @@ async function _GET(req: Request) {
       timestamp: new Date().toISOString(),
     }, { status: 502 });
   }
+}
+
+/**
+ * The lookup, plus what the workers stored about the same host, URL or hash from
+ * ThreatFox, URLhaus and MalwareBazaar. A stored match counts as malicious, and
+ * answers alone when abuse.ch can't be reached or has no key.
+ */
+async function _GET(req: Request): Promise<Response> {
+  const { searchParams } = new URL(req.url);
+  const type = (['host', 'url', 'hash'] as const).find((t) => searchParams.get(t));
+  const res = await lookup(req);
+  if (!type || res.status === 400 || res.status === 429) return res;
+
+  const query = searchParams.get(type)!;
+  const known_indicators = await storedIndicators(query);
+  if (known_indicators.length === 0) return res;
+  const live = res.ok ? await res.json() : { source: 'Stored abuse.ch feeds', query, type, timestamp: new Date().toISOString() };
+  return NextResponse.json({ ...live, malicious: true, known_indicators });
 }
 
 export const GET = withQueryCache('osint/urlhaus', 21600000, ['host', 'url', 'hash'], _GET);

@@ -446,7 +446,7 @@ A profile-gated Docker Compose stack under `backend/`:
 | Profile | Services | Use |
 |---------|----------|-----|
 | `lean` | PostgreSQL + PostGIS, Redis | baseline (~2 GB RAM) |
-| `standard` | `lean` + OpenSearch + Neo4j | dev / full features (~6–8 GB RAM) |
+| `standard` | `lean` + Neo4j | dev / full features (~4 GB RAM) |
 | `tip` | MISP / OpenCTI (on demand) | heavy threat-intel platforms |
 
 ```bash
@@ -465,7 +465,7 @@ To make that the default, put `COMPOSE_FILE=docker-compose.yml:docker-compose.lo
 
 ### Feed ingestion (keyless)
 
-Background collectors sync open feeds into local Postgres + OpenSearch on a schedule:
+Background collectors sync open feeds into local Postgres on a schedule:
 
 ```bash
 npm run workers   # warm the local stores once, then run on cron
@@ -478,7 +478,14 @@ npm run workers   # warm the local stores once, then run on cron
 | **CVE** | NVD recent feed | ❌ keyless |
 | **ThreatFox / URLhaus / MalwareBazaar** | abuse.ch | optional free Auth-Key (skips gracefully when unset) |
 
-Repointed routes follow a **local-first-with-live-fallback** contract: serve from the local store when fresh, otherwise fall back to the original live fetch — so a missing/stale store never breaks a layer. `/api/cyber-threats` (CISA KEV) ships with this enabled (`LOCAL_FIRST=true`).
+Repointed routes follow a **local-first-with-live-fallback** contract: serve from the local store when fresh, otherwise fall back to the original live fetch — so a missing/stale store never breaks a layer. This is on by default (`LOCAL_FIRST=true`). Where the stored rows are used:
+
+| Stored feed | Used by |
+|-------------|---------|
+| KEV | `/api/cyber-threats`; `/api/osint/cve` adds the date CISA listed a CVE as exploited |
+| EPSS | `/api/osint/cve` (without the store, from FIRST's API) |
+| CVE | `/api/osint/cve`, when MITRE and CIRCL can't be reached |
+| ThreatFox, URLhaus, MalwareBazaar | `/api/osint/urlhaus`: exact matches for a host, URL or hash from the last 30 days are added to the live answer, and stand in for it when abuse.ch can't be reached |
 
 ### Local dataset connectors — `/api/intel/*`
 
@@ -521,7 +528,7 @@ EuRepoC allows downloads for personal, scientific and non-commercial use; other 
 | Variable | Unlocks |
 |----------|---------|
 | `LOCAL_FIRST` | `true` (default) = local-first serving; `false` = always live |
-| `PG_*`, `REDIS_URL`, `OPENSEARCH_URL`, `NEO4J_*` | datastore connection (defaults match the compose file) |
+| `PG_*`, `REDIS_URL`, `NEO4J_*` | datastore connection (defaults match the compose file) |
 | `OPENCODE_ROOT` | base path for `/api/intel/*` local datasets |
 | `OSIRIS_THREAT_INTEL_DIR` | in Docker: the `threat-intel` folder to mount read-only for those datasets |
 | `OSIRIS_RECON_DIR` | in Docker: the recon output folder to mount read-only for `/api/intel/recon` |
@@ -544,8 +551,7 @@ fetches the live feeds and map tiles, asks `osiris-intel` for entity lookups, an
 "Local intelligence" is what it reads from the same computer when present: cyber news from
 [THOTH](https://github.com/carbon-evolution/THOTH) (port 8787), findings from DefectDojo, and the EuRepoC, OTCAD, ICS
 advisory and recon files. The optional data stack caches responses in Redis and Postgres, and the background workers
-keep it filled. Dashed lines are optional links. Nothing queries OpenSearch yet
-([#125](https://github.com/carbon-evolution/osiris/issues/125)), and Neo4j is only health-checked so it is not drawn.
+keep it filled. Dashed lines are optional links. Neo4j is only health-checked so it is not drawn.
 Opened on port 8080, the map gets its tiles from the nginx cache.
 
 ### Frontend
@@ -586,7 +592,7 @@ src/
 │   │   ├── serve.ts         #   serveFeed / withCache / withQueryCache wrappers
 │   │   └── earthquakes.ts · markets.ts · flights.ts
 │   ├── db/                  # redis.ts · postgres.ts (Postgres+PostGIS schema)
-│   ├── feedStore.ts · iocIndex.ts   # Row-based threat-intel store + OpenSearch
+│   ├── feedStore.ts · storedIntel.ts # Row-based threat-intel store + lookups in it
 │   ├── ai-engine.ts         # Gemini client, prompts, Google Search grounding
 │   ├── osint-utils.ts · acled.ts · sanctions.ts
 │   ├── ssrf-guard.ts · rateLimit.ts · guard.ts   # SSRF/rate-limit/abuse guards

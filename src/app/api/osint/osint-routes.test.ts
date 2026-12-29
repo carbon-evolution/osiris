@@ -6,6 +6,9 @@ import { stubFetch, get, json, fail, nextIp, passThroughCache } from '@/test/htt
 // audit writes are dropped.
 vi.mock('@/lib/feeds/serve', () => passThroughCache());
 vi.mock('@/lib/db/redis', () => ({ getRedis: () => ({ status: 'end' }) }));
+// Stored feeds: empty unless a test fills them.
+const stored = vi.hoisted(() => ({ cve: {} as object, indicators: [] as object[] }));
+vi.mock('@/lib/storedIntel', () => ({ storedCve: async () => stored.cve, storedIndicators: async () => stored.indicators }));
 vi.mock('@/lib/audit', () => ({ audit: vi.fn(async () => {}) }));
 vi.mock('@/lib/sanctions', () => ({
   matchExact: vi.fn(async (v: string) => (v === 'Sanctioned Telecom' ? [{ id: 'ofac-9', name: v }] : [])),
@@ -262,6 +265,33 @@ describe('osint/cve', () => {
     expect(await (await (await load())(get('http://x/api/osint/cve?cve=CVE-2020-0001'))).json()).toMatchObject({ source: 'circl', description: 'from circl' });
     stubFetch(() => fail(500));
     expect(await (await (await load())(get('http://x/api/osint/cve?cve=CVE-2020-0001'))).json()).toMatchObject({ source: 'unavailable', cvss: null });
+  });
+
+  it('adds stored EPSS and KEV without asking FIRST, and FIRST answers when nothing is stored', async () => {
+    const world = () => stubFetch((url) => new URL(url).hostname === 'api.first.org'
+      ? json({ data: [{ cve: 'CVE-2020-0001', epss: '0.250000000', percentile: '0.900000000' }] })
+      : json({ containers: { cna: {} } }));
+    const ask = async () => (await (await load())(get('http://x/api/osint/cve?cve=CVE-2020-0001'))).json();
+    let { calls } = world();
+    const live = await ask();
+    expect(live).toMatchObject({ source: 'mitre', epss: 0.25, epss_percentile: 0.9 });
+    expect(live).not.toHaveProperty('kev_added');
+    expect(calls).toHaveLength(2);
+    stored.cve = { epss: 0.5, epss_percentile: 0.95, kev_added: '2026-01-02' };
+    ({ calls } = world());
+    expect(await ask()).toMatchObject({ epss: 0.5, kev_added: '2026-01-02' });
+    expect(calls).toHaveLength(1);
+    stored.cve = {};
+  });
+
+  it('answers from the stored NVD record when both sources are down', async () => {
+    stored.cve = { epss: 0.5, nvd: { description: 'stored text', published: '2020-01-01', cvss: 9.8 } };
+    const ask = async () => (await (await load())(get('http://x/api/osint/cve?cve=CVE-2020-0001'))).json();
+    stubFetch(() => fail(503));
+    expect(await ask()).toMatchObject({ source: 'nvd (stored)', description: 'stored text', cvss: 9.8, severity: 'CRITICAL', epss: 0.5 });
+    stubFetch(() => { throw new Error('network down'); });
+    expect(await ask()).toMatchObject({ source: 'nvd (stored)' });
+    stored.cve = {};
   });
 });
 
