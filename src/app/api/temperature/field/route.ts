@@ -6,6 +6,7 @@ import { landMask } from './mask';
 import { buildRGBA, colorRamp, domainAlpha, LAT_BOT, LAT_TOP, mercatorRowLats, rampFor, type Domain } from './render';
 import { sampleRaster, type Raster } from './rasters';
 import { getDomainPoints, getDomainRaster, isRasterSource, rasterFallback, resolveSource } from './sources';
+import { logRouteError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -158,7 +159,7 @@ export async function GET(req: Request) {
       headers: { 'Content-Type': 'image/png', 'Cache-Control': 'public, max-age=600, stale-while-revalidate=3600' },
     });
   } catch (error) {
-    console.error('[OSIRIS] temperature field render error:', error);
+    logRouteError('Temperature field render', error);
     return new Response('field unavailable', { status: 500 });
   }
 }

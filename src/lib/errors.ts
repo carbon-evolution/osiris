@@ -5,6 +5,8 @@
  * routes return a fixed, generic error and keep the cause in the server log.
  */
 export function logRouteError(scope: string, err: unknown): void {
-  const message = err instanceof Error ? err.message : String(err);
+  // On one line: a message can quote the request, and a line break in it would let
+  // a caller write log entries of their own (CWE-117).
+  const message = (err instanceof Error ? err.message : String(err)).replace(/[\r\n]+/g, ' ');
   console.warn(`[OSIRIS] ${scope} failed: ${message.slice(0, 500)}`);
 }

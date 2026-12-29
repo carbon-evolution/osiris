@@ -5,6 +5,7 @@ import { openMeteoFetch } from '@/lib/openMeteoFetch';
 import { buildGrid, chunk, classifyPoints, gibsTileUrl, utcDateString, type ClassifiedPoint, type LandFC } from './grid';
 import { createCostLimiter, fetchWithRetry } from './fetching';
 import { createGridServer } from './serve';
+import { logRouteError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -300,7 +301,7 @@ export async function GET(req: Request) {
       headers: { 'Cache-Control': 'public, s-maxage=600, stale-while-revalidate=3600' },
     });
   } catch (error) {
-    console.error('[OSIRIS] temperature route error:', error);
+    logRouteError('Temperature', error);
     return NextResponse.json(
       { type: 'FeatureCollection', features: [], error: 'Temperature data unavailable' },
       { status: 500 },

@@ -3,6 +3,7 @@ import { withQueryCache } from '@/lib/feeds/serve';
 import { guardRequest } from '@/lib/guard';
 import { meanBy, monthlyNormal, round, type ClimateHistory } from '@/lib/climateReport';
 import { openMeteo, parsePlace } from '../openMeteo';
+import { logRouteError } from '@/lib/errors';
 
 /**
  * OSIRIS — Temperature since 1940 and projected change to 2050 for one place (#153).
@@ -46,7 +47,7 @@ async function _GET(req: Request) {
     if (body.yearly.length === 0) throw new Error('no temperature history returned');
     return NextResponse.json(body);
   } catch (error) {
-    console.error('Climate history error:', error);
+    logRouteError('Climate history', error);
     return NextResponse.json({ error: 'Climate history unavailable' }, { status: 502 });
   }
 }

@@ -154,5 +154,5 @@ export default function LocalIntelPanel() {
 }
 
 function Empty() {
-  return <div className="text-center text-[var(--text-muted)] py-6 text-[9px]">No local data. In Docker, set OSIRIS_THREAT_INTEL_DIR; otherwise check OPENCODE_ROOT.</div>;
+  return <div className="text-center text-[var(--text-muted)] py-6 text-[9px]">No local data. In Docker, set OSIRIS_THREAT_INTEL_DIR or OSIRIS_RECON_DIR; otherwise check OPENCODE_ROOT.</div>;
 }

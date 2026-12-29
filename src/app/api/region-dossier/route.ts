@@ -1,6 +1,7 @@
 import { withQueryCache } from '@/lib/feeds/serve';
 import { guardRequest } from '@/lib/guard';
 import { NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 /**
  * OSIRIS — Region Dossier API
@@ -169,7 +170,7 @@ async function _GET(request: Request) {
       },
     });
   } catch (error) {
-    console.error('Region dossier error:', error);
+    logRouteError('Region dossier', error);
     return NextResponse.json({ error: 'Failed to fetch region data' }, { status: 500 });
   }
 }
