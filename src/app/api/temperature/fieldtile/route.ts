@@ -8,6 +8,7 @@ import { resolveSource } from '../field/sources';
 import type { Domain } from '../field/render';
 import { hasDay } from '@/lib/temperatureDates';
 import { createLruCache, createSingleFlight } from '../fetching';
+import { logRouteError } from '@/lib/errors';
 
 export const dynamic = 'force-dynamic';
 
@@ -141,7 +142,7 @@ export async function GET(req: Request) {
       .toBuffer();
     return new Response(new Uint8Array(tile), { headers: PNG });
   } catch (error) {
-    console.error('[OSIRIS] temperature field tile error:', error);
+    logRouteError('Temperature field tile', error);
     return new Response('tile unavailable', { status: 500 });
   }
 }

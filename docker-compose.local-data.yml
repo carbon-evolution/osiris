@@ -23,11 +23,6 @@ services:
       # Cyber news from a THOTH stack on this machine (Docker Desktop reaches it this way;
       # on Linux, set THOTH_URL to an address the container can reach).
       - THOTH_URL=${THOTH_URL:-http://host.docker.internal:8787}
-      # Local datasets for /api/intel/* (OT attacks, ICS advisories, EuRepoC), read-only.
-      # Set OSIRIS_THREAT_INTEL_DIR in .env to the folder that holds them.
-      - OPENCODE_ROOT=/data
-    volumes:
-      - ${OSIRIS_THREAT_INTEL_DIR:-/dev/null}:/data/threat-intel:ro
     networks:
       - default
       - data

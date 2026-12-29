@@ -29,6 +29,12 @@ services:
       - NODE_ENV=production
       - PORT=3000
       - HOSTNAME=0.0.0.0
+      - OPENCODE_ROOT=/data
+    # Optional local datasets for /api/intel/*, read-only (README, "Local dataset
+    # connectors"). Set the folders in .env; unset, the routes answer "not found".
+    volumes:
+      - ${OSIRIS_THREAT_INTEL_DIR:-/dev/null}:/data/threat-intel:ro
+      - ${OSIRIS_RECON_DIR:-/dev/null}:/data/sec-tools/output/recon:ro
     extra_hosts:
       - "host.docker.internal:host-gateway"
     restart: unless-stopped

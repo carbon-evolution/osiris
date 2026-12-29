@@ -255,6 +255,7 @@ them only if you extend the relevant route or hit rate limits.
 | `OSIRIS_PORT` | Host port the compose file publishes (container itself always listens on 3000). | `3000` |
 | `OSIRIS_BIND` | Host address the app port is published on. `0.0.0.0` publishes on every interface (trusted LAN only). | `127.0.0.1` |
 | `OSIRIS_PROXY_PORT` / `OSIRIS_PROXY_BIND` | Host port / address for the bundled nginx (`osiris-cache`). | `8080` / `127.0.0.1` |
+| `OSIRIS_THREAT_INTEL_DIR` / `OSIRIS_RECON_DIR` | Folders with local datasets for `/api/intel/*`, mounted read-only. | unset |
 
 ### Keyless sources (no configuration needed)
 

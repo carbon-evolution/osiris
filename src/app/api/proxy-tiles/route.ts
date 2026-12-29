@@ -1,4 +1,5 @@
 import { NextRequest, NextResponse } from 'next/server';
+import { logRouteError } from '@/lib/errors';
 
 export async function GET(request: NextRequest) {
   const url = request.nextUrl.searchParams.get('url');
@@ -51,7 +52,7 @@ export async function GET(request: NextRequest) {
     });
 
   } catch (error) {
-    console.error('Tile proxy error:', error);
+    logRouteError('Tile proxy', error);
     return NextResponse.json({ error: 'Internal server error' }, { status: 500 });
   }
 }

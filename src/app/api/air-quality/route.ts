@@ -3,6 +3,7 @@ import { openMeteoFetch } from '@/lib/openMeteoFetch';
 import { NextResponse } from 'next/server';
 import { EUROPE_DATASETS, GLOBAL_DATASETS, type Dataset } from '@/lib/airQuality';
 import { fetchWithRetry } from '../temperature/fetching';
+import { logRouteError } from '@/lib/errors';
 import {
   airQualityUrl, ALL_CITIES, EUROPE_CITIES, mergeForecasts, toForecasts, toStations,
   type CityForecast, type OpenMeteoAir,
@@ -40,7 +41,7 @@ async function fetchForecasts() {
     if (world.length === 0) throw new Error('Open-Meteo returned no values');
     return NextResponse.json({ forecasts: mergeForecasts(world, europe) });
   } catch (error) {
-    console.error('Air Quality API error:', error);
+    logRouteError('Air quality', error);
     return NextResponse.json({ stations: [], error: 'Failed to fetch air quality data' }, { status: 502 });
   }
 }
